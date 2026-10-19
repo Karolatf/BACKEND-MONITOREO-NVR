@@ -14,5 +14,6 @@ Esta carpeta explica cómo funciona el servidor y cómo hacerle mantenimiento si
 8. [Variables de entorno (.env)](08-variables-de-entorno.md)
 9. [Arranque automático en Windows](09-arranque-automatico-windows.md)
 10. [Solución de problemas comunes](10-solucion-de-problemas.md)
+11. [Panel de Configuración (horario y alertas)](11-panel-de-configuracion.md)
 
 **Si solo vas a hacer una cosa:** lo más común será agregar un NVR o cámara nueva → ve directo al documento 3.

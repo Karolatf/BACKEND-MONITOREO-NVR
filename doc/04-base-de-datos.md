@@ -1,34 +1,81 @@
 # 4. Base de datos
 
-Usa **MySQL**, administrada con **MySQL Workbench**. La base de datos se llama `nvr_monitor`.
+Usa **MySQL 8**, administrada con **MySQL Workbench**. La base de datos se llama `nvr_monitor`.
 
-## Las 2 tablas
+## Las 9 tablas
 
-### `eventos`
-Guarda cada caída y recuperación de cada NVR/cámara — es el historial que se ve en la web.
-
-| Columna | Qué guarda |
+| Tabla | Para qué sirve |
 |---|---|
-| `id` | Número consecutivo |
-| `nombre` | Nombre del dispositivo |
-| `ip` | IP del dispositivo |
-| `tipo` | `caida` o `recuperacion` |
-| `tipo_dispositivo` | `nvr` o `camara` |
-| `nvr_nombre` | Si es cámara, a qué NVR pertenece |
-| `fecha` | Cuándo ocurrió |
+| `usuarios` | Quién puede entrar a la web, con su rol y permisos (ver doc 5) |
+| `historial_login` | Cada inicio de sesión exitoso: usuario, IP y fecha (lo ve el súper admin en Mi Perfil) |
+| `zonas` | Las 4 secciones de seguridad: Física, Paciente, CX y UCIS |
+| `nvrs` | Cada NVR, y a qué zona pertenece |
+| `camaras` | Cada cámara, y a qué NVR pertenece |
+| `pisos` | Los pisos que agrupan los Access Points (Piso 1, Piso 2...) |
+| `access_points` | Cada Access Point, y a qué piso pertenece |
+| `eventos` | Cada caída y recuperación de NVRs, cámaras y Access Points (el historial que se ve en la web) |
+| `configuracion` | Parámetros ajustables desde el Panel de Configuración (horario laboral, sensibilidad de "inestable", tiempos de espera) |
 
-### `usuarios`
-Los administradores que pueden entrar a la web (ver doc 5).
+Cómo se relacionan:
 
-## Si hay que recrear la base de datos desde cero
+```
+zonas  1 ──── N  nvrs  1 ──── N  camaras
+pisos  1 ──── N  access_points
+usuarios ◄── (último usuario que modificó) ── nvrs / camaras / access_points / configuracion
+```
 
-Orden de ejecución (cada uno en Workbench):
+Reglas que la base hace cumplir sola:
 
-1. **`db/root.sql`** — conectado como **root**. Crea la base de datos y el usuario `app_user` con sus permisos.
-2. **`db/schema.sql`** — conectado como **app_user**. Crea la tabla `eventos`.
-3. **`db/schema_auth.sql`** — conectado como **app_user**. Crea la tabla `usuarios`.
+- La IP de un **NVR** y la de un **Access Point** no se pueden repetir. La de una **cámara** sí (hay cámaras registradas en dos NVR a la vez).
+- Borrar un **NVR** borra también sus cámaras.
+- No se puede borrar una **zona** ni un **piso** mientras tengan dispositivos adentro.
+- Borrar un dispositivo **no** borra su historial: `eventos` guarda su propia copia del nombre y la IP.
+- Cada dispositivo tiene `activo`: 1 = se monitorea, 0 = en pausa (mantenimiento) sin perder su configuración.
 
-Después de correr los 3, hay que crear el primer administrador (ver doc 5).
+> El servidor **lee los dispositivos de estas tablas** (ya no existe `config/dispositivos.js`), y lo hace en cada chequeo: no hace falta reiniciarlo al agregar, editar o eliminar un NVR o una cámara (ver doc 3). Los Access Points ya se pueden guardar, pero todavía no se monitorean.
+
+## Instalar o recrear la base de datos desde cero
+
+**Antes de empezar** (solo si ya existe una base anterior): detén el servidor de Node y, en Workbench conectado como **root**, corre:
+
+```sql
+DROP DATABASE IF EXISTS nvr_monitor;
+```
+
+Esto borra TODO lo que había: eventos, usuarios e historial de inicios de sesión.
+
+Después, corre los archivos de la carpeta `db/` **en este orden** (copiar el contenido, pegarlo en Workbench y ejecutarlo):
+
+| Orden | Archivo | Conexión | Qué hace |
+|---|---|---|---|
+| 1 | `01_root.sql` | **root** | Crea la base de datos y el usuario `app_user` |
+| 2 | `02_schema_auth.sql` | **app_user** | Crea `usuarios` |
+| 3 | `03_schema_historial_login.sql` | **app_user** | Crea `historial_login` |
+| 4 | `04_schema_dispositivos.sql` | **app_user** | Crea `zonas`, `pisos`, `nvrs`, `camaras` y `access_points` |
+| 5 | `05_schema_eventos.sql` | **app_user** | Crea `eventos` |
+| 6 | `06_schema_configuracion.sql` | **app_user** | Crea `configuracion` |
+| 7 | `07_datos_iniciales.sql` | **app_user** | Carga las 4 zonas y los valores de configuración |
+| 8 | `08_datos_dispositivos.sql` | **app_user** | Carga los 40 NVRs y 1048 cámaras actuales |
+
+Por último, crear el primer administrador (ver doc 5):
+
+```cmd
+npm run crear-admin
+```
+
+El orden importa: `04`, `05` y `06` usan la tabla `usuarios` del paso 2, y `08` necesita las zonas del paso 7.
+
+Si un archivo de datos (`07` u `08`) responde **"Duplicate entry"**, es la protección contra cargarlo dos veces: esos datos ya están. Si cualquier otro paso falla a la mitad, lo más limpio es repetir el `DROP DATABASE` y empezar de nuevo.
+
+## Cómo comprobar que quedó bien
+
+```sql
+SELECT
+  (SELECT COUNT(*) FROM zonas)         AS zonas,          -- 4
+  (SELECT COUNT(*) FROM nvrs)          AS nvrs,           -- 40
+  (SELECT COUNT(*) FROM camaras)       AS camaras,        -- 1048
+  (SELECT COUNT(*) FROM configuracion) AS configuracion;  -- 6
+```
 
 ## Consultas útiles
 
@@ -37,9 +84,25 @@ Después de correr los 3, hay que crear el primer administrador (ver doc 5).
 SELECT * FROM eventos ORDER BY fecha DESC LIMIT 50;
 ```
 
-**Ver cuántos eventos hay en total (crece con el tiempo, vale la pena revisarlo cada tanto):**
+**Cuántos NVRs y cámaras hay por zona:**
 ```sql
-SELECT COUNT(*) FROM eventos;
+SELECT z.nombre, COUNT(DISTINCT n.id) AS nvrs, COUNT(c.id) AS camaras
+FROM zonas z
+LEFT JOIN nvrs n    ON n.zona_id = z.id
+LEFT JOIN camaras c ON c.nvr_id  = n.id
+GROUP BY z.id ORDER BY z.orden;
+```
+
+**Buscar un dispositivo por IP:**
+```sql
+SELECT 'NVR' AS tipo, nombre, ip FROM nvrs WHERE ip LIKE '%172.30.162.2%'
+UNION ALL SELECT 'Cámara', nombre, ip FROM camaras WHERE ip LIKE '%172.30.162.2%'
+UNION ALL SELECT 'Access Point', nombre, ip FROM access_points WHERE ip LIKE '%172.30.162.2%';
+```
+
+**Ver la configuración actual:**
+```sql
+SELECT clave, valor FROM configuracion ORDER BY clave;
 ```
 
 **Ver los administradores registrados:**
@@ -49,4 +112,4 @@ SELECT id, username, nombre, rol, ultimo_login FROM usuarios;
 
 ## Nota sobre el crecimiento de la tabla `eventos`
 
-Esta tabla nunca se borra sola — va a seguir creciendo mientras el sistema esté corriendo. No afecta el funcionamiento a corto/mediano plazo, pero si en el futuro se vuelve muy grande (millones de filas), valdría la pena archivar o borrar los eventos más antiguos de, por ejemplo, más de 1 año.
+Esta tabla nunca se borra sola: va a seguir creciendo mientras el sistema esté corriendo. No afecta el funcionamiento a corto/mediano plazo, pero si en el futuro se vuelve muy grande (millones de filas), valdría la pena archivar o borrar los eventos más antiguos de, por ejemplo, más de 1 año.

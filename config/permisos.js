@@ -17,7 +17,7 @@ export const PERMISOS_DISPONIBLES = [
   {
     clave: 'gestionar_dispositivos',
     nombre: 'Gestionar dispositivos',
-    descripcion: 'Agregar, editar y eliminar NVRs y cámaras desde la web'
+    descripcion: 'Agregar, editar y eliminar NVRs, cámaras y Access Points desde la web'
   },
   {
     clave: 'gestionar_horario_laboral',

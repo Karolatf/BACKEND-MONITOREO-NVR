@@ -1,16 +1,12 @@
 // ── Servicio de monitoreo de NVRs y cámaras ──────────────────────────────────
 import net from 'net';
-import { fisica, paciente, cx, ucis } from '../config/dispositivos.js';
+import { cargarZonasConDispositivos } from './dispositivosService.js';
 import { getPool }                    from '../db/conexion.js';
 import { enviarAlerta, reintentarPendientes } from './telegramService.js';
 import { getIO }                      from './socketService.js';
 import { esHorarioLaboral }           from './horarioService.js';
-import {
-  MINUTOS_SOSTENIDO_NO_LABORAL,
-  VENTANA_FLAPPING_MINUTOS,
-  CAMBIOS_FLAPPING_UMBRAL,
-  UMBRAL_CORDURA_PORCENTAJE
-} from '../config/horarioLaboral.js';
+import { UMBRAL_CORDURA_PORCENTAJE } from '../config/protecciones.js';
+import { obtenerAlertas }            from './configuracionService.js';
 
 // ── Estado en memoria ─────────────────────────────────────────────────────────
 // enCaida               → si está caído ahora mismo
@@ -23,8 +19,13 @@ import {
 // cayoDesde             → cuándo empezó la caída actual (para el aviso "sostenido" nocturno)
 // fechaCaidaTexto       → fecha legible de esa misma caída (para el mensaje, aunque se avise después)
 // avisoSostenidoEnviado → evita reenviar el mismo aviso de "caída sostenida" en cada chequeo
-const estadosNVR    = {};
-const estadosCamara = {};
+// exitos                → de 3 intentos, cuántos respondieron en el último chequeo
+// Los estados se guardan por ID del dispositivo en la base de datos (no por IP):
+// así, si la misma cámara está registrada en dos NVR, cada registro tiene su
+// propio estado y se puede renombrar o cambiar de IP un dispositivo sin perder
+// su historial de caídas.
+const estadosNVR    = new Map(); // id del NVR    → estado
+const estadosCamara = new Map(); // id de la cámara → estado
 
 let ultimoEstado        = null;
 const eventosPendientes = [];
@@ -55,34 +56,100 @@ function estadoInicial(extra = {}) {
     cayoDesde: null,
     fechaCaidaTexto: null,
     avisoSostenidoEnviado: false,
+    exitos: 3, // hasta el primer chequeo se asume que responde (igual que antes)
     ...extra
   };
 }
 
+// ── Foto de los dispositivos tomada de la base de datos ───────────────────────
+// zonas → NVRs → cámaras, tal como están ahora. Se vuelve a leer en CADA ciclo
+// de chequeo: por eso un dispositivo agregado, editado o eliminado desde la
+// web empieza a monitorearse (o se deja de monitorear) sin reiniciar el servidor.
+let zonasActuales = [];
+
+// Crea el estado de los dispositivos nuevos y descarta el de los que ya no
+// existen. Los que siguen existiendo conservan su estado, aunque se les haya
+// cambiado el nombre o la IP.
+function reconciliarEstados(zonas) {
+  const idsNvr = new Set();
+  const idsCam = new Set();
+  for (const zona of zonas) {
+    for (const nvr of zona.nvrs) {
+      idsNvr.add(nvr.id);
+      if (!estadosNVR.has(nvr.id)) estadosNVR.set(nvr.id, estadoInicial());
+      for (const cam of nvr.camaras) {
+        idsCam.add(cam.id);
+        if (!estadosCamara.has(cam.id)) estadosCamara.set(cam.id, estadoInicial());
+      }
+    }
+  }
+  for (const id of [...estadosNVR.keys()])    if (!idsNvr.has(id)) estadosNVR.delete(id);
+  for (const id of [...estadosCamara.keys()]) if (!idsCam.has(id)) estadosCamara.delete(id);
+}
+
 // ── Inicializar estados ───────────────────────────────────────────────────────
-export function inicializarEstados() {
-  const todas = [...fisica, ...paciente, ...cx, ...ucis];
-  todas.forEach(nvr => {
-    estadosNVR[nvr.ip] = estadoInicial();
-    nvr.camaras.forEach(cam => {
-      estadosCamara[cam.ip] = estadoInicial({ nvrNombre: nvr.nombre });
-    });
-  });
+export async function inicializarEstados() {
+  zonasActuales = await cargarZonasConDispositivos();
+  reconciliarEstados(zonasActuales);
 }
 
 // ── Sincronizar estados desde BD al arrancar ──────────────────────────────────
+// Si el servidor se reinicia, lo que estaba caído (su último evento fue una
+// caída) sigue marcado como caído, en vez de aparecer sano hasta el siguiente
+// chequeo. También se restaura CUÁNDO empezó la caída, y se marca el aviso de
+// "caída sostenida" como ya enviado para no repetirlo tras cada reinicio.
+function marcarComoCaido(estado, fecha) {
+  if (!estado) return;
+  const momento = new Date(fecha);
+  estado.enCaida               = true;
+  estado.estadoVisual          = 'caido';
+  estado.cayoDesde             = momento.getTime();
+  estado.fechaCaidaTexto       = momento.toLocaleString('es-CO');
+  estado.avisoSostenidoEnviado = true;
+}
+
 export async function sincronizarEstadosDesdeDB() {
   try {
-    const [rows] = await getPool().query(`
-      SELECT ip, tipo FROM eventos e1
-      WHERE fecha = (SELECT MAX(fecha) FROM eventos e2 WHERE e2.ip = e1.ip)
+    // Eventos guardados por esta versión: llevan el ID del dispositivo.
+    // Se toma el ÚLTIMO evento de cada dispositivo (MAX(id), no MAX(fecha):
+    // dos eventos en el mismo segundo no dejan duda de cuál fue el último).
+    const [porId] = await getPool().query(`
+      SELECT e.tipo_dispositivo, e.dispositivo_id, e.fecha
+        FROM eventos e
+        JOIN (SELECT MAX(id) AS max_id FROM eventos
+               WHERE dispositivo_id IS NOT NULL
+               GROUP BY tipo_dispositivo, dispositivo_id) u ON u.max_id = e.id
+       WHERE e.tipo = 'caida'
     `);
-    rows.forEach(row => {
-      if (row.tipo === 'caida') {
-        if (estadosNVR[row.ip])    { estadosNVR[row.ip].enCaida    = true; estadosNVR[row.ip].estadoVisual    = 'caido'; }
-        if (estadosCamara[row.ip]) { estadosCamara[row.ip].enCaida = true; estadosCamara[row.ip].estadoVisual = 'caido'; }
+    for (const fila of porId) {
+      if (fila.tipo_dispositivo === 'nvr')    marcarComoCaido(estadosNVR.get(fila.dispositivo_id), fila.fecha);
+      if (fila.tipo_dispositivo === 'camara') marcarComoCaido(estadosCamara.get(fila.dispositivo_id), fila.fecha);
+    }
+
+    // Eventos antiguos, de antes de que los dispositivos vivieran en la base de
+    // datos (sin ID): se emparejan por IP.
+    const [porIp] = await getPool().query(`
+      SELECT e.tipo_dispositivo, e.ip, e.fecha
+        FROM eventos e
+        JOIN (SELECT MAX(id) AS max_id FROM eventos
+               WHERE dispositivo_id IS NULL
+               GROUP BY tipo_dispositivo, ip) u ON u.max_id = e.id
+       WHERE e.tipo = 'caida'
+    `);
+    if (porIp.length > 0) {
+      for (const zona of zonasActuales) {
+        for (const nvr of zona.nvrs) {
+          for (const fila of porIp) {
+            if (fila.tipo_dispositivo === 'nvr' && fila.ip === nvr.ip) marcarComoCaido(estadosNVR.get(nvr.id), fila.fecha);
+          }
+          for (const cam of nvr.camaras) {
+            for (const fila of porIp) {
+              if (fila.tipo_dispositivo === 'camara' && fila.ip === cam.ip) marcarComoCaido(estadosCamara.get(cam.id), fila.fecha);
+            }
+          }
+        }
       }
-    });
+    }
   } catch (err) {
     console.error('Error al sincronizar estados:', err.message);
   }
@@ -202,11 +269,15 @@ async function conLimiteConcurrencia(items, limite, fn) {
 }
 
 // ── Guardar evento en MySQL ───────────────────────────────────────────────────
-async function guardarEvento(nombre, ip, tipo, tipoDispositivo, nvrNombre = null) {
+// Además del nombre y la IP (una "foto" del momento), guarda el ID del
+// dispositivo y su zona: sirven para las gráficas y para que el historial
+// sobreviva aunque el dispositivo se renombre, cambie de IP o se borre.
+async function guardarEvento(ctx, tipo) {
   try {
     await getPool().execute(
-      'INSERT INTO eventos (nombre, ip, tipo, tipo_dispositivo, nvr_nombre) VALUES (?, ?, ?, ?, ?)',
-      [nombre, ip, tipo, tipoDispositivo, nvrNombre]
+      `INSERT INTO eventos (nombre, ip, tipo, tipo_dispositivo, nvr_nombre, dispositivo_id, zona)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [ctx.nombre, ctx.ip, tipo, ctx.tipoDispositivo, ctx.nvrNombre ?? null, ctx.id ?? null, ctx.zona ?? null]
     );
   } catch (err) {
     console.error('Error al guardar evento:', err.message);
@@ -219,13 +290,13 @@ async function guardarEvento(nombre, ip, tipo, tipoDispositivo, nvrNombre = null
 // "inestable" (deja de notificarse cada parpadeo por Telegram, ver más abajo).
 function registrarCambioEstado(estado) {
   const ahora  = Date.now();
-  const limite = ahora - VENTANA_FLAPPING_MINUTOS * 60 * 1000;
+  const limite = ahora - obtenerAlertas().ventanaInestableMinutos * 60 * 1000;
 
   estado.cambiosEstado.push(ahora);
   estado.cambiosEstado = estado.cambiosEstado.filter(t => t > limite);
 
   const eraInestable = estado.inestable;
-  estado.inestable    = estado.cambiosEstado.length >= CAMBIOS_FLAPPING_UMBRAL;
+  estado.inestable    = estado.cambiosEstado.length >= obtenerAlertas().cambiosInestableUmbral;
 
   return {
     volviendoseInestable: !eraInestable && estado.inestable,
@@ -276,6 +347,100 @@ function procesarChequeo(estado, exitos) {
 // evita que el sistema se vuelva más y más inconsistente con el tiempo.
 let chequeoEnCurso = false;
 
+// ── Medir UNA IP: HTTP (3 intentos) + servicio de video (capa 2) ──────────────
+async function medirIp(ip) {
+  const exitosHTTP = await verificarConPorcentaje(ip);
+
+  // Capa 2: si la red ya respondió, confirmar que el servicio de video
+  // también. Si la red ya estaba completamente caída (exitosHTTP === 0),
+  // no tiene caso gastar otra conexión — ya se sabe que está caído.
+  if (exitosHTTP === 0) return 0;
+  const videoActivo = await verificarServicioVideo(ip);
+
+  // Red viva pero video colgado: se trata como caída real, no como "normal"
+  // ni "degradado" — el propósito del sistema es la cobertura de video, no
+  // que responda una página web.
+  return videoActivo ? exitosHTTP : 0;
+}
+
+// ── Armar lo que se le manda al dashboard ─────────────────────────────────────
+// Misma estructura de siempre (zona → lista de NVRs, cada uno con sus
+// cámaras), construida a partir de los estados en memoria. Los dispositivos en
+// pausa (activo = 0) no aparecen; las cámaras de un NVR en pausa tampoco.
+function construirResultado(zonas) {
+  const resultado = {};
+  for (const zona of zonas) {
+    resultado[zona.clave] = zona.nvrs.filter(nvr => nvr.activo).map(nvr => {
+      const est = estadosNVR.get(nvr.id) || estadoInicial();
+      return {
+        id: nvr.id, nombre: nvr.nombre, ip: nvr.ip,
+        activo: est.exitos >= 2, enCaida: est.enCaida, numCaidas: est.numCaidas,
+        estadoVisual: est.estadoVisual, inestable: est.inestable,
+        camaras: nvr.camaras.filter(cam => cam.activo).map(cam => {
+          const camEst = estadosCamara.get(cam.id) || estadoInicial();
+          return {
+            id: cam.id, nombre: cam.nombre, ip: cam.ip,
+            activo: camEst.exitos >= 2, enCaida: camEst.enCaida,
+            estadoVisual: camEst.estadoVisual, inestable: camEst.inestable
+          };
+        })
+      };
+    });
+  }
+  return resultado;
+}
+
+// ── Refrescar la estructura sin chequear la red ───────────────────────────────
+// Lo llama el controlador cada vez que se agrega, edita o elimina un
+// dispositivo desde la web: el dashboard muestra el cambio de inmediato. A
+// propósito NO dispara un chequeo de red: así la regla de "2 fallos seguidos"
+// conserva su separación normal entre chequeos. Un dispositivo nuevo aparece
+// como normal y se revisa de verdad en el siguiente ciclo (igual que antes).
+export async function refrescarEstructura() {
+  try {
+    const zonas = await cargarZonasConDispositivos();
+    reconciliarEstados(zonas);
+    zonasActuales = zonas;
+    if (ultimoEstado === null) return; // todavía no hay primer chequeo que mostrar
+    ultimoEstado = construirResultado(zonas);
+    getIO()?.emit('estado', ultimoEstado);
+  } catch (err) {
+    console.error('No se pudo refrescar la estructura de dispositivos:', err.message);
+  }
+}
+
+// ── Aplicar el resultado de un chequeo a un dispositivo ───────────────────────
+// Se usa igual para NVRs y para cámaras. `ctx` describe el dispositivo
+// ({ tipoDispositivo, nombre, ip, id, zona, nvrNombre }); `acum` junta los
+// avisos de Telegram de este ciclo para mandarlos al final, agrupados.
+async function aplicarChequeo(est, exitos, ctx, laboralAhora, acum) {
+  est.exitos = exitos;
+  const r = procesarChequeo(est, exitos);
+
+  if (r.huboCaida) {
+    est.numCaidas++;
+    await guardarEvento(ctx, 'caida');
+    publicarEvento('caida', ctx);
+    enrutarTelegramCaida(est, { ...ctx, fecha: est.fechaCaidaTexto }, laboralAhora, acum.caidas);
+  }
+
+  if (r.huboRecuperacion) {
+    await guardarEvento(ctx, 'recuperacion');
+    publicarEvento('recuperacion', ctx);
+    enrutarTelegramRecuperacion(est, { ...ctx, fecha: new Date().toLocaleString('es-CO') }, laboralAhora, r.fueEscaladaLaCaida, acum.recuperados, resumenNocturno);
+  }
+
+  procesarFlappingYSostenido(est, r, ctx, laboralAhora, acum.inestables, acum.estabilizados, acum.caidas, resumenNocturno);
+}
+
+// Lo que ve el dashboard en tiempo real (mismo formato de siempre)
+function publicarEvento(tipo, ctx) {
+  const evento = { tipo, tipoDispositivo: ctx.tipoDispositivo, nombre: ctx.nombre, ip: ctx.ip };
+  if (ctx.nvrNombre) evento.nvrNombre = ctx.nvrNombre;
+  eventosPendientes.push(evento);
+  getIO()?.emit('evento', evento);
+}
+
 // ── Chequeo completo ──────────────────────────────────────────────────────────
 export async function chequearTodo() {
   if (chequeoEnCurso) {
@@ -287,165 +452,100 @@ export async function chequearTodo() {
   try {
     await reintentarPendientes(); // Primero, reintentar lo que quedó pendiente de Telegram
 
-    const secciones    = { fisica, paciente, cx, ucis };
+    // Foto fresca de los dispositivos: lo agregado, editado o eliminado desde
+    // la web desde el ciclo anterior ya está aquí.
+    const zonas = await cargarZonasConDispositivos();
+    reconciliarEstados(zonas);
+    zonasActuales = zonas;
     const laboralAhora = esHorarioLaboral();
 
-    // ── FASE 1: recolectar los resultados crudos de TODOS los dispositivos ───
-    // Se arma una lista plana de "tareas" (cada NVR y cada cámara, sin
-    // importar su zona) y se procesan con un límite de concurrencia — así,
-    // sin importar si hay 40 o 4000 dispositivos, nunca se abren más de
-    // LIMITE_CONCURRENCIA conexiones de red a la vez.
-    const tareas = [];
-    for (const [key, lista] of Object.entries(secciones)) {
-      for (const nvr of lista) {
-        tareas.push({ tipo: 'nvr', key, nvr });
-        for (const cam of nvr.camaras) {
-          tareas.push({ tipo: 'camara', key, nvr, cam });
-        }
+    // Se monitorean solo los NVRs activos y, de ellos, solo las cámaras activas
+    // (pausar un NVR pausa también sus cámaras).
+    const activos = [];
+    for (const zona of zonas) {
+      for (const nvr of zona.nvrs) {
+        if (!nvr.activo) continue;
+        activos.push({ zona, nvr, camaras: nvr.camaras.filter(cam => cam.activo) });
       }
     }
 
-    const resultadosCrudos = await conLimiteConcurrencia(tareas, LIMITE_CONCURRENCIA, async tarea => {
-      const ip         = tarea.tipo === 'nvr' ? tarea.nvr.ip : tarea.cam.ip;
-      const exitosHTTP = await verificarConPorcentaje(ip);
-
-      // Capa 2: si la red ya respondió, confirmar que el servicio de video
-      // también. Si la red ya estaba completamente caída (exitosHTTP === 0),
-      // no tiene caso gastar otra conexión — ya se sabe que está caído.
-      if (exitosHTTP === 0) {
-        return { ...tarea, exitos: 0 };
-      }
-      const videoActivo = await verificarServicioVideo(ip);
-      // Red viva pero video colgado: se trata como caída real, no como
-      // "normal" ni "degradado" — el propósito del sistema es la cobertura
-      // de video, no que responda una página web.
-      return { ...tarea, exitos: videoActivo ? exitosHTTP : 0 };
-    });
-
-    // Reagrupar en la misma estructura por zona → NVR → cámaras, para procesar
-    // el estado exactamente igual que antes.
-    const crudos = {};
-    for (const key of Object.keys(secciones)) crudos[key] = [];
-    const indicePorNVR = new Map(); // ip del NVR → índice en crudos[key]
-
-    for (const r of resultadosCrudos) {
-      if (r.tipo === 'nvr') {
-        crudos[r.key].push({ nvr: r.nvr, exitosNVR: r.exitos, camaras: [] });
-        indicePorNVR.set(r.nvr.ip, crudos[r.key].length - 1);
-      }
+    // ── FASE 1: medir cada IP DISTINTA una sola vez ─────────────────────────
+    // Si una cámara está registrada en dos NVR, su IP se revisa una vez y el
+    // resultado se aplica a los dos registros (cada uno con su propio estado).
+    // Con un límite de concurrencia: sin importar si hay 40 o 4000
+    // dispositivos, nunca se abren más de LIMITE_CONCURRENCIA conexiones a la vez.
+    const ips = new Set();
+    for (const { nvr, camaras } of activos) {
+      ips.add(nvr.ip);
+      camaras.forEach(cam => ips.add(cam.ip));
     }
-    for (const r of resultadosCrudos) {
-      if (r.tipo === 'camara') {
-        const idx = indicePorNVR.get(r.nvr.ip);
-        crudos[r.key][idx].camaras.push({ cam: r.cam, exitos: r.exitos });
-      }
-    }
+    const listaIps = [...ips];
+    const medidas  = await conLimiteConcurrencia(listaIps, LIMITE_CONCURRENCIA, ip => medirIp(ip));
+    const exitosPorIp = new Map(listaIps.map((ip, i) => [ip, medidas[i]]));
 
+    // ── Chequeo de cordura ──────────────────────────────────────────────────
     let totalDispositivos = 0, totalFallidos = 0;
-    for (const key in crudos) {
-    for (const item of crudos[key]) {
+    for (const { nvr, camaras } of activos) {
       totalDispositivos++;
-      if (item.exitosNVR <= 1) totalFallidos++;
-      for (const c of item.camaras) {
+      if (exitosPorIp.get(nvr.ip) <= 1) totalFallidos++;
+      for (const cam of camaras) {
         totalDispositivos++;
-        if (c.exitos <= 1) totalFallidos++;
+        if (exitosPorIp.get(cam.ip) <= 1) totalFallidos++;
       }
     }
-  }
-  const porcentajeFallo = totalDispositivos > 0 ? (totalFallidos / totalDispositivos) * 100 : 0;
+    const porcentajeFallo = totalDispositivos > 0 ? (totalFallidos / totalDispositivos) * 100 : 0;
 
-  if (porcentajeFallo > UMBRAL_CORDURA_PORCENTAJE) {
-    console.log(
-      `Chequeo omitido: ${porcentajeFallo.toFixed(0)}% de los dispositivos fallaron a la vez. ` +
-      `Es más probable que sea el equipo de monitoreo el que perdió conectividad, no la red del ` +
-      `hospital — no se actualiza ningún estado ni se envía ninguna alerta este ciclo.`
-    );
-    return;
-  }
+    if (porcentajeFallo > UMBRAL_CORDURA_PORCENTAJE) {
+      console.log(
+        `Chequeo omitido: ${porcentajeFallo.toFixed(0)}% de los dispositivos fallaron a la vez. ` +
+        `Es más probable que sea el equipo de monitoreo el que perdió conectividad, no la red del ` +
+        `hospital — no se actualiza ningún estado ni se envía ninguna alerta este ciclo.`
+      );
+      return;
+    }
 
-  // ── FASE 2: procesar cada dispositivo contra su estado guardado ───────────
-  const resultado = {};
-  const telegramCaidas        = [];
-  const telegramRecuperados   = [];
-  const telegramInestables    = [];
-  const telegramEstabilizados = [];
+    // ── FASE 2: aplicar cada resultado al estado guardado del dispositivo ────
+    const acum = { caidas: [], recuperados: [], inestables: [], estabilizados: [] };
 
-  for (const [key, lista] of Object.entries(crudos)) {
-    resultado[key] = await Promise.all(lista.map(async ({ nvr, exitosNVR, camaras }) => {
-      const est = estadosNVR[nvr.ip];
-      const r   = procesarChequeo(est, exitosNVR);
+    for (const { zona, nvr, camaras } of activos) {
+      const est = estadosNVR.get(nvr.id);
+      if (!est) continue; // se eliminó mientras se chequeaba
 
-      if (r.huboCaida) {
-        est.numCaidas++;
-        await guardarEvento(nvr.nombre, nvr.ip, 'caida', 'nvr');
-        const evento = { tipo: 'caida', tipoDispositivo: 'nvr', nombre: nvr.nombre, ip: nvr.ip };
-        eventosPendientes.push(evento);
-        getIO()?.emit('evento', evento);
-        enrutarTelegramCaida(est, { tipoDispositivo: 'nvr', nombre: nvr.nombre, ip: nvr.ip, fecha: est.fechaCaidaTexto }, laboralAhora, telegramCaidas);
+      await aplicarChequeo(
+        est, exitosPorIp.get(nvr.ip),
+        { tipoDispositivo: 'nvr', nombre: nvr.nombre, ip: nvr.ip, id: nvr.id, zona: zona.clave },
+        laboralAhora, acum
+      );
+
+      for (const cam of camaras) {
+        const camEst = estadosCamara.get(cam.id);
+        if (!camEst) continue;
+        await aplicarChequeo(
+          camEst, exitosPorIp.get(cam.ip),
+          { tipoDispositivo: 'camara', nombre: cam.nombre, ip: cam.ip, id: cam.id, zona: zona.clave, nvrNombre: nvr.nombre },
+          laboralAhora, acum
+        );
       }
+    }
 
-      if (r.huboRecuperacion) {
-        await guardarEvento(nvr.nombre, nvr.ip, 'recuperacion', 'nvr');
-        const evento = { tipo: 'recuperacion', tipoDispositivo: 'nvr', nombre: nvr.nombre, ip: nvr.ip };
-        eventosPendientes.push(evento);
-        getIO()?.emit('evento', evento);
-        enrutarTelegramRecuperacion(est, { tipoDispositivo: 'nvr', nombre: nvr.nombre, ip: nvr.ip, fecha: new Date().toLocaleString('es-CO') }, laboralAhora, r.fueEscaladaLaCaida, telegramRecuperados, resumenNocturno);
-      }
+    // Se vuelve a leer la estructura para armar el resultado: si alguien agregó
+    // o quitó algo mientras corría este ciclo, ya se refleja.
+    const zonasFinal = await cargarZonasConDispositivos();
+    reconciliarEstados(zonasFinal);
+    zonasActuales = zonasFinal;
+    ultimoEstado = construirResultado(zonasFinal);
+    getIO()?.emit('estado', ultimoEstado); // Empuja el estado a todos los navegadores conectados, al instante
 
-      procesarFlappingYSostenido(est, r, { tipoDispositivo: 'nvr', nombre: nvr.nombre, ip: nvr.ip }, laboralAhora, telegramInestables, telegramEstabilizados, telegramCaidas, resumenNocturno);
+    // Al pasar de horario no laboral a laboral, mandar el resumen de la noche
+    if (eraLaboralAnterior === false && laboralAhora === true) {
+      await enviarResumenNocturno();
+    }
+    eraLaboralAnterior = laboralAhora;
 
-      const camarasProcesadas = await Promise.all(camaras.map(async ({ cam, exitos }) => {
-        if (!estadosCamara[cam.ip]) estadosCamara[cam.ip] = estadoInicial({ nvrNombre: nvr.nombre });
-        const camEst = estadosCamara[cam.ip];
-        const rc = procesarChequeo(camEst, exitos);
-
-        if (rc.huboCaida) {
-          await guardarEvento(cam.nombre, cam.ip, 'caida', 'camara', nvr.nombre);
-          const evento = { tipo: 'caida', tipoDispositivo: 'camara', nombre: cam.nombre, ip: cam.ip, nvrNombre: nvr.nombre };
-          eventosPendientes.push(evento);
-          getIO()?.emit('evento', evento);
-          enrutarTelegramCaida(camEst, { tipoDispositivo: 'camara', nombre: cam.nombre, ip: cam.ip, nvrNombre: nvr.nombre, fecha: camEst.fechaCaidaTexto }, laboralAhora, telegramCaidas);
-        }
-
-        if (rc.huboRecuperacion) {
-          await guardarEvento(cam.nombre, cam.ip, 'recuperacion', 'camara', nvr.nombre);
-          const evento = { tipo: 'recuperacion', tipoDispositivo: 'camara', nombre: cam.nombre, ip: cam.ip, nvrNombre: nvr.nombre };
-          eventosPendientes.push(evento);
-          getIO()?.emit('evento', evento);
-          enrutarTelegramRecuperacion(camEst, { tipoDispositivo: 'camara', nombre: cam.nombre, ip: cam.ip, nvrNombre: nvr.nombre, fecha: new Date().toLocaleString('es-CO') }, laboralAhora, rc.fueEscaladaLaCaida, telegramRecuperados, resumenNocturno);
-        }
-
-        procesarFlappingYSostenido(camEst, rc, { tipoDispositivo: 'camara', nombre: cam.nombre, ip: cam.ip, nvrNombre: nvr.nombre }, laboralAhora, telegramInestables, telegramEstabilizados, telegramCaidas, resumenNocturno);
-
-        return {
-          nombre: cam.nombre, ip: cam.ip,
-          activo: exitos >= 2, enCaida: camEst.enCaida,
-          estadoVisual: camEst.estadoVisual, inestable: camEst.inestable
-        };
-      }));
-
-      return {
-        nombre: nvr.nombre, ip: nvr.ip,
-        activo: exitosNVR >= 2, enCaida: est.enCaida, numCaidas: est.numCaidas,
-        estadoVisual: est.estadoVisual, inestable: est.inestable,
-        camaras: camarasProcesadas
-      };
-    }));
-  }
-
-  ultimoEstado = resultado;
-  getIO()?.emit('estado', resultado); // Empuja el estado a todos los navegadores conectados, al instante
-
-  // Al pasar de horario no laboral a laboral, mandar el resumen de la noche
-  if (eraLaboralAnterior === false && laboralAhora === true) {
-    await enviarResumenNocturno();
-  }
-  eraLaboralAnterior = laboralAhora;
-
-  // Avisar por Telegram: individual si son pocos, resumido si es un incidente masivo
-  await enviarGrupoTelegram(telegramCaidas,      'caida');
-  await enviarGrupoTelegram(telegramRecuperados, 'recuperacion');
-  await enviarAvisosInestabilidad(telegramInestables, telegramEstabilizados);
+    // Avisar por Telegram: individual si son pocos, resumido si es un incidente masivo
+    await enviarGrupoTelegram(acum.caidas,      'caida');
+    await enviarGrupoTelegram(acum.recuperados, 'recuperacion');
+    await enviarAvisosInestabilidad(acum.inestables, acum.estabilizados);
 
   } catch (err) {
     console.error('Error inesperado durante el chequeo:', err.message);
@@ -491,7 +591,7 @@ function procesarFlappingYSostenido(estado, resultadoProceso, datos, laboralAhor
   // el que la detectó) si ya lleva el tiempo mínimo para escalarla.
   if (!laboralAhora && estado.enCaida && !estado.avisoSostenidoEnviado && !estado.inestable) {
     const minutosCaido = (Date.now() - estado.cayoDesde) / 60000;
-    if (minutosCaido >= MINUTOS_SOSTENIDO_NO_LABORAL) {
+    if (minutosCaido >= obtenerAlertas().minutosSostenidoNoLaboral) {
       estado.avisoSostenidoEnviado = true;
       telegramCaidas.push({ ...datos, fecha: estado.fechaCaidaTexto });
       resumenNocturno.caidasSostenidas.push(`${datos.nombre} (${datos.ip})`);
@@ -525,6 +625,8 @@ async function enviarResumenNocturno() {
 
 // ── Avisos individuales de "está inestable" / "se estabilizó" ────────────────
 async function enviarAvisosInestabilidad(inestables, estabilizados) {
+  inestables    = sinRepetidosPorIp(inestables);
+  estabilizados = sinRepetidosPorIp(estabilizados);
   for (const d of inestables) {
     const tipo = d.tipoDispositivo === 'nvr' ? 'NVR' : 'CAMARA';
     await enviarAlerta(`${tipo} INESTABLE\nNombre: ${d.nombre}\nIP: ${d.ip}${d.nvrNombre ? `\nNVR: ${d.nvrNombre}` : ''}\nSe detectaron varios cambios de estado seguidos — se dejan de notificar sus cambios individuales hasta que se estabilice.`);
@@ -535,8 +637,23 @@ async function enviarAvisosInestabilidad(inestables, estabilizados) {
   }
 }
 
+// ── Un solo aviso por equipo físico ───────────────────────────────────────────
+// Una cámara registrada en dos NVR tiene dos estados (uno por registro) y
+// genera dos eventos en el historial, pero es UN solo equipo: por Telegram
+// debe avisarse una sola vez.
+function sinRepetidosPorIp(eventos) {
+  const vistos = new Set();
+  return eventos.filter(e => {
+    const clave = `${e.tipoDispositivo}|${e.ip}`;
+    if (vistos.has(clave)) return false;
+    vistos.add(clave);
+    return true;
+  });
+}
+
 // ── Decidir y enviar los avisos de Telegram de un grupo de eventos ───────────
 async function enviarGrupoTelegram(eventos, tipo) {
+  eventos = sinRepetidosPorIp(eventos);
   if (eventos.length === 0) return;
 
   const nvrs    = eventos.filter(e => e.tipoDispositivo === 'nvr');

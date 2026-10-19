@@ -36,8 +36,9 @@ schtasks /run /tn "NVR Monitor - Servidor"
 
 ## "Agregué un NVR/cámara nueva y no aparece"
 
-1. Revisar que el archivo `config/dispositivos.js` no tenga errores de sintaxis (comas, llaves) — si el servidor no arrancó, la consola dice el error
-2. Confirmar que se reinició el servidor después de editar el archivo
+1. Esperar hasta 20 segundos: el monitor lee la base de datos en cada chequeo (no hace falta reiniciar el servidor)
+2. Revisar que el dispositivo no esté en pausa (`activo = 0`): los pausados no aparecen. Un NVR en pausa oculta también todas sus cámaras
+3. Confirmar que el NVR o la cámara quedó guardado con la IP y la zona correctas (consultas en el doc 3)
 
 ## "El servidor se detuvo y no sé por qué"
 

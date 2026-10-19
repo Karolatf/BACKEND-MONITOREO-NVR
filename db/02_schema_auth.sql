@@ -1,3 +1,4 @@
+-- [Paso 2 de 8] (sin cambios respecto a tu schema_auth.sql anterior)
 -- Ejecutar como app_user (conexion nvr_monitor en Workbench)
 -- Crea la tabla de usuarios del dashboard: login, roles y permisos
 -- granulares, y recuperación de contraseña por correo.

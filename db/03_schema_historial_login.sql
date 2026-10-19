@@ -1,3 +1,4 @@
+-- [Paso 3 de 8] (sin cambios respecto a tu schema_historial_login.sql anterior)
 -- Ejecutar como app_user (conexion nvr_monitor en Workbench)
 -- Se ejecuta DESPUES de schema_auth.sql (necesita que la tabla `usuarios`
 -- ya exista, por la llave foránea).
