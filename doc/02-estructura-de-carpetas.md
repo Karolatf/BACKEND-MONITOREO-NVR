@@ -28,9 +28,11 @@ BACKEND/
 │   ├── authService.js         ← Lógica de login, contraseñas, tokens
 │   ├── configuracionService.js ← Horario laboral y umbrales de alerta (valida, guarda y mantiene la caché)
 │   ├── dispositivosService.js ← Lee y guarda NVRs, cámaras, pisos y Access Points (con sus validaciones)
+│   ├── mensajesTelegram.js    ← La redacción de todos los mensajes de Telegram
 │   ├── monitorService.js      ← El corazón: revisa NVRs/cámaras cada 20s
+│   ├── notificadorService.js  ← Decide cuándo y cómo avisar por Telegram (agrupa, topes, incidente)
 │   ├── socketService.js       ← Guarda la conexión de Socket.IO para usarla en otros archivos
-│   └── telegramService.js     ← Envía los mensajes a Telegram
+│   └── telegramService.js     ← Envía los mensajes a Telegram (formato, reintentos, cola)
 ├── docs/                      ← Esta carpeta
 ├── .env                       ← Contraseñas y configuración (NO se sube a Git)
 ├── package.json                ← Lista de librerías que usa el proyecto
@@ -41,7 +43,7 @@ BACKEND/
 
 - ¿Quieres agregar/quitar un dispositivo? → la base de datos (ver doc 3)
 - ¿Quieres cambiar el horario laboral o los tiempos de alerta? → Panel de Configuración en la web (ver doc 11)
-- ¿Algo relacionado a Telegram? → `services/telegramService.js`
+- ¿Algo relacionado a Telegram? → `services/mensajesTelegram.js` (cómo se ven), `services/notificadorService.js` (cuándo avisa) o `services/telegramService.js` (el envío). Ver doc 6
 - ¿Algo relacionado a quién puede entrar a la web? → `services/authService.js` y `scripts/crearAdmin.js`
 - ¿La lógica de "cuándo se considera que algo cayó"? → `services/monitorService.js`
 - ¿Configuración (contraseñas, tokens)? → `.env`

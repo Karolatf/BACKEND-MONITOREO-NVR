@@ -2,7 +2,8 @@
 import net from 'net';
 import { cargarZonasConDispositivos } from './dispositivosService.js';
 import { getPool }                    from '../db/conexion.js';
-import { enviarAlerta, reintentarPendientes } from './telegramService.js';
+import { reintentarPendientes }      from './telegramService.js';
+import { notificador }               from './notificadorService.js';
 import { getIO }                      from './socketService.js';
 import { esHorarioLaboral }           from './horarioService.js';
 import { UMBRAL_CORDURA_PORCENTAJE } from '../config/protecciones.js';
@@ -30,10 +31,6 @@ const estadosCamara = new Map(); // id de la cámara → estado
 let ultimoEstado        = null;
 const eventosPendientes = [];
 
-// Umbral para decidir si un mensaje de Telegram va uno por uno (detalle
-// completo) o resumido en un solo mensaje (incidente masivo).
-const UMBRAL_TELEGRAM_MASIVO = 10;
-
 // Se compara contra el chequeo anterior para detectar la transición de
 // "no laboral" a "laboral" y mandar el resumen de la noche en ese momento.
 let eraLaboralAnterior = null;
@@ -56,6 +53,7 @@ function estadoInicial(extra = {}) {
     cayoDesde: null,
     fechaCaidaTexto: null,
     avisoSostenidoEnviado: false,
+    caidaNotificada: false, // ¿ya se le avisó a Telegram que está caído? (si no, tampoco se avisa su recuperación)
     exitos: 3, // hasta el primer chequeo se asume que responde (igual que antes)
     ...extra
   };
@@ -106,6 +104,7 @@ function marcarComoCaido(estado, fecha) {
   estado.cayoDesde             = momento.getTime();
   estado.fechaCaidaTexto       = momento.toLocaleString('es-CO');
   estado.avisoSostenidoEnviado = true;
+  estado.caidaNotificada       = true;
 }
 
 export async function sincronizarEstadosDesdeDB() {
@@ -317,6 +316,7 @@ function procesarChequeo(estado, exitos) {
   else         { estado.exitosConsecutivos++; estado.fallosConsecutivos = 0; }
 
   let huboCaida = false, huboRecuperacion = false, fueEscaladaLaCaida = false;
+  let duracionCaidaMs = null;
   let cambioFlapping = { volviendoseInestable: false, estabilizandose: false };
 
   if (estado.fallosConsecutivos === 2 && !estado.enCaida) {
@@ -329,6 +329,7 @@ function procesarChequeo(estado, exitos) {
 
   } else if (estado.exitosConsecutivos === 2 && estado.enCaida) {
     fueEscaladaLaCaida = estado.avisoSostenidoEnviado;
+    duracionCaidaMs    = estado.cayoDesde ? Date.now() - estado.cayoDesde : null; // se mide ANTES de borrar cayoDesde
     estado.enCaida               = false;
     estado.cayoDesde              = null;
     estado.avisoSostenidoEnviado = false;
@@ -338,7 +339,7 @@ function procesarChequeo(estado, exitos) {
 
   estado.estadoVisual = estado.enCaida ? 'caido' : (esDegradado ? 'degradado' : 'normal');
 
-  return { huboCaida, huboRecuperacion, fueEscaladaLaCaida, ...cambioFlapping };
+  return { huboCaida, huboRecuperacion, fueEscaladaLaCaida, desdeMs: estado.cayoDesde, duracionCaidaMs, ...cambioFlapping };
 }
 
 // Evita que dos chequeos corran al mismo tiempo. Si uno se demora más de lo
@@ -411,9 +412,10 @@ export async function refrescarEstructura() {
 
 // ── Aplicar el resultado de un chequeo a un dispositivo ───────────────────────
 // Se usa igual para NVRs y para cámaras. `ctx` describe el dispositivo
-// ({ tipoDispositivo, nombre, ip, id, zona, nvrNombre }); `acum` junta los
-// avisos de Telegram de este ciclo para mandarlos al final, agrupados.
-async function aplicarChequeo(est, exitos, ctx, laboralAhora, acum) {
+// ({ tipoDispositivo, nombre, ip, id, zona, nvrNombre, nvrId, nvrIp, zonaNombre }).
+// Lo que importa avisar por Telegram se le cuenta al notificador, que decide
+// cuándo y cómo mandarlo (agrupado por NVR, con topes: ver notificadorService.js).
+async function aplicarChequeo(est, exitos, ctx, laboralAhora) {
   est.exitos = exitos;
   const r = procesarChequeo(est, exitos);
 
@@ -421,16 +423,25 @@ async function aplicarChequeo(est, exitos, ctx, laboralAhora, acum) {
     est.numCaidas++;
     await guardarEvento(ctx, 'caida');
     publicarEvento('caida', ctx);
-    enrutarTelegramCaida(est, { ...ctx, fecha: est.fechaCaidaTexto }, laboralAhora, acum.caidas);
+    // En horario laboral se avisa de inmediato (salvo que esté parpadeando). Fuera
+    // de horario se espera a confirmar que es una caída sostenida (más abajo).
+    est.caidaNotificada = laboralAhora && !est.inestable;
+    if (est.caidaNotificada) notificador.registrarCaida({ ...ctx, desde: r.desdeMs });
   }
 
   if (r.huboRecuperacion) {
     await guardarEvento(ctx, 'recuperacion');
     publicarEvento('recuperacion', ctx);
-    enrutarTelegramRecuperacion(est, { ...ctx, fecha: new Date().toLocaleString('es-CO') }, laboralAhora, r.fueEscaladaLaCaida, acum.recuperados, resumenNocturno);
+    // Solo se avisa la recuperación de lo que SÍ se avisó como caído: una
+    // recuperación sin su caída sería un mensaje huérfano y confuso.
+    if (est.caidaNotificada && !est.inestable) {
+      notificador.registrarRecuperacion({ ...ctx, duracionMs: r.duracionCaidaMs });
+      if (!laboralAhora) resumenNocturno.recuperacionesSostenidas.push(`${ctx.nombre} (${ctx.ip})`);
+    }
+    est.caidaNotificada = false;
   }
 
-  procesarFlappingYSostenido(est, r, ctx, laboralAhora, acum.inestables, acum.estabilizados, acum.caidas, resumenNocturno);
+  procesarFlappingYSostenido(est, r, ctx, laboralAhora);
 }
 
 // Lo que ve el dashboard en tiempo real (mismo formato de siempre)
@@ -505,16 +516,14 @@ export async function chequearTodo() {
     }
 
     // ── FASE 2: aplicar cada resultado al estado guardado del dispositivo ────
-    const acum = { caidas: [], recuperados: [], inestables: [], estabilizados: [] };
-
     for (const { zona, nvr, camaras } of activos) {
       const est = estadosNVR.get(nvr.id);
       if (!est) continue; // se eliminó mientras se chequeaba
 
       await aplicarChequeo(
         est, exitosPorIp.get(nvr.ip),
-        { tipoDispositivo: 'nvr', nombre: nvr.nombre, ip: nvr.ip, id: nvr.id, zona: zona.clave },
-        laboralAhora, acum
+        { tipoDispositivo: 'nvr', nombre: nvr.nombre, ip: nvr.ip, id: nvr.id, zona: zona.clave, nvrId: nvr.id, nvrIp: nvr.ip, zonaNombre: zona.nombre },
+        laboralAhora
       );
 
       for (const cam of camaras) {
@@ -522,8 +531,8 @@ export async function chequearTodo() {
         if (!camEst) continue;
         await aplicarChequeo(
           camEst, exitosPorIp.get(cam.ip),
-          { tipoDispositivo: 'camara', nombre: cam.nombre, ip: cam.ip, id: cam.id, zona: zona.clave, nvrNombre: nvr.nombre },
-          laboralAhora, acum
+          { tipoDispositivo: 'camara', nombre: cam.nombre, ip: cam.ip, id: cam.id, zona: zona.clave, nvrNombre: nvr.nombre, nvrId: nvr.id, nvrIp: nvr.ip, zonaNombre: zona.nombre },
+          laboralAhora
         );
       }
     }
@@ -542,10 +551,9 @@ export async function chequearTodo() {
     }
     eraLaboralAnterior = laboralAhora;
 
-    // Avisar por Telegram: individual si son pocos, resumido si es un incidente masivo
-    await enviarGrupoTelegram(acum.caidas,      'caida');
-    await enviarGrupoTelegram(acum.recuperados, 'recuperacion');
-    await enviarAvisosInestabilidad(acum.inestables, acum.estabilizados);
+    // Telegram: el notificador reparte lo que se fue contando en este chequeo
+    // (agrupado por NVR, con topes y modo incidente) y lo manda.
+    await notificador.cerrarCiclo({ laboral: laboralAhora, resumen: construirResumenParaNotificador(zonasFinal) });
 
   } catch (err) {
     console.error('Error inesperado durante el chequeo:', err.message);
@@ -554,153 +562,62 @@ export async function chequearTodo() {
   }
 }
 
-// ── Decidir si una caída se notifica ahora, se guarda para "sostenido", o se suprime ──
-function enrutarTelegramCaida(estado, datos, laboralAhora, telegramCaidas) {
-  if (estado.inestable) return; // Parpadeando: ya se avisó "está inestable", no se repite cada vez
-  if (laboralAhora) telegramCaidas.push(datos);
-  // Si NO es laboral: no se notifica de inmediato. Se espera a confirmarla
-  // como "sostenida" en procesarFlappingYSostenido, en un chequeo posterior.
-}
-
-// ── Decidir si una recuperación se notifica ──────────────────────────────────
-function enrutarTelegramRecuperacion(estado, datos, laboralAhora, fueEscaladaLaCaida, telegramRecuperados, resumenNocturno) {
-  if (estado.inestable) return; // Parpadeando: se espera al aviso de "se estabilizó"
-
-  if (laboralAhora) {
-    telegramRecuperados.push(datos);
-  } else if (fueEscaladaLaCaida) {
-    // Solo se notifica la recuperación nocturna si la caída sí se había
-    // escalado antes (fue sostenida) — si nunca se avisó la caída, avisar
-    // la recuperación sería un mensaje huérfano y confuso.
-    telegramRecuperados.push(datos);
-    resumenNocturno.recuperacionesSostenidas.push(`${datos.nombre} (${datos.ip})`);
-  }
-}
-
-// ── Avisos de flapping (inestable / se estabilizó) y de caída sostenida nocturna ──
-function procesarFlappingYSostenido(estado, resultadoProceso, datos, laboralAhora, telegramInestables, telegramEstabilizados, telegramCaidas, resumenNocturno) {
-  if (resultadoProceso.volviendoseInestable) {
-    telegramInestables.push(datos);
+// ── Avisos de parpadeo (inestable / se estabilizó) y de caída sostenida nocturna ──
+function procesarFlappingYSostenido(est, r, ctx, laboralAhora) {
+  if (r.volviendoseInestable) {
+    notificador.registrarInestable(ctx);
     if (!laboralAhora) resumenNocturno.inestabilidades++;
   }
-  if (resultadoProceso.estabilizandose) {
-    telegramEstabilizados.push(datos);
-  }
+  if (r.estabilizandose) notificador.registrarEstabilizado(ctx);
 
-  // Caída sostenida en horario no laboral: revisar en CADA chequeo (no solo
-  // el que la detectó) si ya lleva el tiempo mínimo para escalarla.
-  if (!laboralAhora && estado.enCaida && !estado.avisoSostenidoEnviado && !estado.inestable) {
-    const minutosCaido = (Date.now() - estado.cayoDesde) / 60000;
+  // Caída sostenida en horario no laboral: revisar en CADA chequeo (no solo el
+  // que la detectó) si ya lleva el tiempo mínimo para avisarla.
+  if (!laboralAhora && est.enCaida && !est.avisoSostenidoEnviado && !est.inestable) {
+    const minutosCaido = (Date.now() - est.cayoDesde) / 60000;
     if (minutosCaido >= obtenerAlertas().minutosSostenidoNoLaboral) {
-      estado.avisoSostenidoEnviado = true;
-      telegramCaidas.push({ ...datos, fecha: estado.fechaCaidaTexto });
-      resumenNocturno.caidasSostenidas.push(`${datos.nombre} (${datos.ip})`);
+      est.avisoSostenidoEnviado = true;
+      est.caidaNotificada       = true;
+      notificador.registrarCaida({ ...ctx, desde: est.cayoDesde, sostenida: true });
+      resumenNocturno.caidasSostenidas.push(`${ctx.nombre} (${ctx.ip})`);
     }
   }
 }
 
-// ── Mensaje del resumen matutino ──────────────────────────────────────────────
+// ── Resumen de la noche (al empezar el horario laboral) ───────────────────────
 async function enviarResumenNocturno() {
-  const { inestabilidades, caidasSostenidas, recuperacionesSostenidas } = resumenNocturno;
-
-  if (inestabilidades === 0 && caidasSostenidas.length === 0) {
-    resumenNocturno = crearResumenNocturnoVacio();
-    return; // Noche tranquila: ni vale la pena mandar un resumen vacío
-  }
-
-  const lineas = ['RESUMEN DE LA NOCHE'];
-  if (caidasSostenidas.length > 0) {
-    lineas.push(`Caídas reales sostenidas (${caidasSostenidas.length}):`);
-    lineas.push(...caidasSostenidas);
-    lineas.push(`De esas, ya recuperadas: ${recuperacionesSostenidas.length}`);
-  }
-  if (inestabilidades > 0) {
-    lineas.push(`Dispositivos con inestabilidad breve (parpadeo): ${inestabilidades}`);
-  }
-  lineas.push('Revisa el historial para el detalle completo.');
-
-  await enviarAlerta(lineas.join('\n'));
+  const datos = resumenNocturno;
   resumenNocturno = crearResumenNocturnoVacio();
+  if (datos.inestabilidades === 0 && datos.caidasSostenidas.length === 0) return; // noche tranquila: no vale la pena un resumen vacío
+  await notificador.enviarResumenNocturno(datos);
 }
 
-// ── Avisos individuales de "está inestable" / "se estabilizó" ────────────────
-async function enviarAvisosInestabilidad(inestables, estabilizados) {
-  inestables    = sinRepetidosPorIp(inestables);
-  estabilizados = sinRepetidosPorIp(estabilizados);
-  for (const d of inestables) {
-    const tipo = d.tipoDispositivo === 'nvr' ? 'NVR' : 'CAMARA';
-    await enviarAlerta(`${tipo} INESTABLE\nNombre: ${d.nombre}\nIP: ${d.ip}${d.nvrNombre ? `\nNVR: ${d.nvrNombre}` : ''}\nSe detectaron varios cambios de estado seguidos — se dejan de notificar sus cambios individuales hasta que se estabilice.`);
+// ── Foto de lo caído AHORA, por NVR y por zona (la usa el notificador) ────────
+// Para decir "ese NVR tiene 3 de 32 cámaras caídas" y para detectar un incidente
+// masivo. Cuenta solo lo que se está monitoreando (lo pausado no cuenta).
+function construirResumenParaNotificador(zonas) {
+  const porNvr = new Map();
+  const porZona = new Map();
+  let nvrsCaidos = 0, camarasCaidas = 0;
+
+  for (const zona of zonas) {
+    for (const nvr of zona.nvrs) {
+      if (!nvr.activo) continue;
+      const nvrCaido = !!estadosNVR.get(nvr.id)?.enCaida;
+      const camaras  = nvr.camaras.filter(cam => cam.activo);
+      const caidas   = camaras.filter(cam => estadosCamara.get(cam.id)?.enCaida).length;
+
+      porNvr.set(nvr.id, { id: nvr.id, nombre: nvr.nombre, ip: nvr.ip, zonaNombre: zona.nombre, nvrCaido, camarasCaidas: caidas, totalCamaras: camaras.length });
+      if (nvrCaido) nvrsCaidos++;
+      camarasCaidas += caidas;
+
+      const n = (nvrCaido ? 1 : 0) + caidas;
+      if (n > 0) porZona.set(zona.nombre, (porZona.get(zona.nombre) || 0) + n);
+    }
   }
-  for (const d of estabilizados) {
-    const tipo = d.tipoDispositivo === 'nvr' ? 'NVR' : 'CAMARA';
-    await enviarAlerta(`${tipo} ESTABILIZADO\nNombre: ${d.nombre}\nIP: ${d.ip}${d.nvrNombre ? `\nNVR: ${d.nvrNombre}` : ''}\nVuelve a notificar sus cambios de estado normalmente.`);
-  }
-}
-
-// ── Un solo aviso por equipo físico ───────────────────────────────────────────
-// Una cámara registrada en dos NVR tiene dos estados (uno por registro) y
-// genera dos eventos en el historial, pero es UN solo equipo: por Telegram
-// debe avisarse una sola vez.
-function sinRepetidosPorIp(eventos) {
-  const vistos = new Set();
-  return eventos.filter(e => {
-    const clave = `${e.tipoDispositivo}|${e.ip}`;
-    if (vistos.has(clave)) return false;
-    vistos.add(clave);
-    return true;
-  });
-}
-
-// ── Decidir y enviar los avisos de Telegram de un grupo de eventos ───────────
-async function enviarGrupoTelegram(eventos, tipo) {
-  eventos = sinRepetidosPorIp(eventos);
-  if (eventos.length === 0) return;
-
-  const nvrs    = eventos.filter(e => e.tipoDispositivo === 'nvr');
-  const camaras = eventos.filter(e => e.tipoDispositivo === 'camara');
-  const esMasivo = nvrs.length > UMBRAL_TELEGRAM_MASIVO || camaras.length > UMBRAL_TELEGRAM_MASIVO;
-
-  if (esMasivo) {
-    await enviarAlerta(formatearResumenMasivo(tipo, nvrs.length, camaras.length));
-    return;
-  }
-
-  for (const ev of eventos) {
-    await enviarAlerta(formatearEventoIndividual(ev, tipo));
-  }
-}
-
-// ── Mensaje resumido para incidentes masivos ─────────────────────────────────
-function formatearResumenMasivo(tipo, cantidadNVR, cantidadCamaras) {
-  const fecha      = new Date().toLocaleString('es-CO');
-  const esCaida    = tipo === 'caida';
-  const encabezado = esCaida ? 'INCIDENTE MASIVO DETECTADO' : 'RECUPERACION MASIVA';
-
-  const lineas = [];
-  if (cantidadNVR > 0) {
-    lineas.push(`${cantidadNVR} NVR(s) ${esCaida ? 'caído(s)' : 'recuperado(s)'}`);
-  }
-  if (cantidadCamaras > 0) {
-    lineas.push(`${cantidadCamaras} cámara(s) ${esCaida ? 'caída(s)' : 'recuperada(s)'}`);
-  }
-
-  let mensaje = `${encabezado}\n${lineas.join('\n')}\nFecha: ${fecha}`;
-  if (esCaida) mensaje += '\nRevisa el dashboard para el detalle completo.';
-  return mensaje;
-}
-
-// ── Mensaje individual, con el mismo formato de siempre ───────────────────────
-function formatearEventoIndividual(ev, tipo) {
-  const esNVR   = ev.tipoDispositivo === 'nvr';
-  const esCaida = tipo === 'caida';
-  const titulo  = esNVR
-    ? (esCaida ? 'NVR CAIDO'     : 'NVR RECUPERADO')
-    : (esCaida ? 'CAMARA CAIDA'  : 'CAMARA RECUPERADA');
-
-  let mensaje = `${titulo}\nNombre: ${ev.nombre}\nIP: ${ev.ip}`;
-  if (!esNVR) mensaje += `\nNVR: ${ev.nvrNombre}`;
-  mensaje += `\nFecha: ${ev.fecha}`;
-  return mensaje;
+  return {
+    nvrsCaidos, camarasCaidas, total: nvrsCaidos + camarasCaidas, porNvr,
+    porZona: [...porZona].map(([nombre, total]) => ({ nombre, total }))
+  };
 }
 
 // ── Historial con filtros ─────────────────────────────────────────────────────

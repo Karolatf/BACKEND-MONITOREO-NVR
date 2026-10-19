@@ -33,6 +33,12 @@ schtasks /run /tn "NVR Monitor - Servidor"
    curl -X POST "https://api.telegram.org/bot<TOKEN>/sendMessage" -d "chat_id=<CHAT_ID>" -d "text=prueba"
    ```
 3. Si el problema fue que no había internet en el momento de la caída, no hay que hacer nada — el sistema reintenta solo (ver doc 6)
+4. Si no hay `TELEGRAM_TOKEN` o `TELEGRAM_CHAT_ID` en el `.env`, el sistema NO envía nada: escribe los mensajes en la consola con el prefijo `[Telegram pendiente]`
+5. Si la consola dice que Telegram rechazó el mensaje (por ejemplo "Unauthorized"), el token es inválido o fue revocado: ponerlo de nuevo en el `.env` y reiniciar
+
+## "Llegan pocos mensajes de Telegram aunque se cayeron varias cámaras"
+
+Es lo normal: los avisos se agrupan. Si varias cámaras de un mismo NVR caen juntas, llegan en **un** mensaje; si caen más cámaras del mismo NVR justo después, esperan hasta 60 segundos (ventana de agrupación) y salen juntas. Si se cayeron 15 equipos o más a la vez, llega un solo mensaje de incidente. Un equipo que cae y se recupera enseguida puede no avisar nada. Todo queda siempre en el historial del dashboard. Los tiempos se ajustan en Configuración → Alertas y estabilidad (ver doc 6 y 11).
 
 ## "Agregué un NVR/cámara nueva y no aparece"
 

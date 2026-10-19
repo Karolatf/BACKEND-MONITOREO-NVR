@@ -32,12 +32,15 @@ Quien tiene solo uno ve únicamente su tarjeta; quien no tiene ninguno no ve el 
 | Aviso por caída fuera de horario laboral | 3 minutos | 1 a 120 | Cuánto debe seguir caído un equipo, fuera del horario laboral, antes de avisar por Telegram |
 | Ventana para detectar un equipo inestable | 15 minutos | 1 a 180 | Tiempo durante el cual se cuentan los cambios de estado de cada equipo |
 | Cambios para marcarlo como inestable | 4 cambios | 2 a 50 | Cuántas veces debe caer y recuperarse dentro de la ventana para marcarlo como inestable |
+| Agrupar los avisos de un mismo NVR durante | 60 segundos | 10 a 600 | El primer aviso de cada NVR sale al instante; lo que llegue después del mismo NVR dentro de este tiempo se junta en un solo mensaje de Telegram |
+| Máximo de mensajes de Telegram por minuto | 10 mensajes | 3 a 30 | Tope contra avalanchas: lo que no cabe se junta y sale después. El resumen de un incidente masivo siempre sale |
 
 ## Cómo afecta al monitoreo
 
 - **Dentro del horario laboral**, cada caída se avisa por Telegram de inmediato.
 - **Fuera del horario laboral** (noches y días no marcados), solo se avisa si el equipo sigue caído el tiempo configurado. Al volver el horario laboral se manda el resumen de lo ocurrido durante la noche.
 - Un equipo **inestable** (cae y se recupera muchas veces) deja de avisarse en cada parpadeo.
+- Los avisos salen **agrupados por NVR**, con un tope por minuto y un resumen único cuando hay un incidente masivo (ver doc 6).
 
 Los cambios se aplican **en el siguiente chequeo** (menos de 20 segundos), sin reiniciar nada. Cada tarjeta muestra al pie quién hizo la última modificación y cuándo.
 
@@ -56,7 +59,7 @@ Hay protecciones técnicas que se quedan fijas en el código, porque un valor ma
 
 ## Dónde se guardan los valores
 
-En la tabla `configuracion` de la base de datos (6 filas, una por parámetro). Para verlos:
+En la tabla `configuracion` de la base de datos (8 filas, una por parámetro). Si tu base se creó antes de que existieran los ajustes de Telegram, tendrá 6 filas: no hay que hacer nada, los dos ajustes que faltan usan su valor de fábrica y la fila se crea sola la primera vez que se guardan. Para verlos:
 
 ```sql
 SELECT clave, valor, actualizado_en FROM configuracion ORDER BY clave;

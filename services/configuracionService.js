@@ -33,14 +33,19 @@ export class ErrorConfiguracion extends Error {
 // Valores de fábrica. Son los mismos que carga 07_datos_iniciales.sql.
 export const PREDETERMINADOS = Object.freeze({
   horario: Object.freeze({ diasLaborales: [1, 2, 3, 4, 5], horaInicio: '06:00', horaFin: '17:30' }),
-  alertas: Object.freeze({ minutosSostenidoNoLaboral: 3, ventanaInestableMinutos: 15, cambiosInestableUmbral: 4 })
+  alertas: Object.freeze({
+    minutosSostenidoNoLaboral: 3, ventanaInestableMinutos: 15, cambiosInestableUmbral: 4,
+    telegramVentanaSegundos: 60, telegramTopeMensajesMinuto: 10
+  })
 });
 
 // Rangos permitidos para los números (los muestra la pantalla y se validan aquí).
 export const LIMITES = Object.freeze({
   minutosSostenidoNoLaboral: Object.freeze({ min: 1, max: 120 }),
   ventanaInestableMinutos:   Object.freeze({ min: 1, max: 180 }),
-  cambiosInestableUmbral:    Object.freeze({ min: 2, max: 50 })
+  cambiosInestableUmbral:    Object.freeze({ min: 2, max: 50 }),
+  telegramVentanaSegundos:   Object.freeze({ min: 10, max: 600 }),
+  telegramTopeMensajesMinuto: Object.freeze({ min: 3, max: 30 })
 });
 
 // clave en la tabla → [grupo, campo]
@@ -50,7 +55,9 @@ const CLAVES = {
   'horario.hora_fin':                     ['horario', 'horaFin'],
   'alertas.minutos_sostenido_no_laboral': ['alertas', 'minutosSostenidoNoLaboral'],
   'alertas.flapping_ventana_minutos':     ['alertas', 'ventanaInestableMinutos'],
-  'alertas.flapping_cambios_umbral':      ['alertas', 'cambiosInestableUmbral']
+  'alertas.flapping_cambios_umbral':      ['alertas', 'cambiosInestableUmbral'],
+  'alertas.telegram_ventana_segundos':    ['alertas', 'telegramVentanaSegundos'],
+  'alertas.telegram_tope_mensajes_minuto': ['alertas', 'telegramTopeMensajesMinuto']
 };
 const CLAVE_DE = Object.fromEntries(Object.entries(CLAVES).map(([clave, [g, c]]) => [`${g}.${c}`, clave]));
 
@@ -94,6 +101,8 @@ function validarCampo(grupo, campo, valor) {
     case 'alertas.minutosSostenidoNoLaboral': return validarEntero(campo, valor, 'Los minutos de aviso fuera de horario');
     case 'alertas.ventanaInestableMinutos':   return validarEntero(campo, valor, 'La ventana de inestabilidad');
     case 'alertas.cambiosInestableUmbral':    return validarEntero(campo, valor, 'La cantidad de cambios');
+    case 'alertas.telegramVentanaSegundos':   return validarEntero(campo, valor, 'El tiempo de agrupación de avisos');
+    case 'alertas.telegramTopeMensajesMinuto': return validarEntero(campo, valor, 'El máximo de mensajes por minuto');
     default: throw new ErrorConfiguracion('Parámetro desconocido.');
   }
 }
@@ -115,7 +124,9 @@ function validarGrupoAlertas(datos) {
   return {
     minutosSostenidoNoLaboral: validarCampo('alertas', 'minutosSostenidoNoLaboral', datos?.minutosSostenidoNoLaboral),
     ventanaInestableMinutos:   validarCampo('alertas', 'ventanaInestableMinutos',   datos?.ventanaInestableMinutos),
-    cambiosInestableUmbral:    validarCampo('alertas', 'cambiosInestableUmbral',    datos?.cambiosInestableUmbral)
+    cambiosInestableUmbral:    validarCampo('alertas', 'cambiosInestableUmbral',    datos?.cambiosInestableUmbral),
+    telegramVentanaSegundos:   validarCampo('alertas', 'telegramVentanaSegundos',   datos?.telegramVentanaSegundos),
+    telegramTopeMensajesMinuto: validarCampo('alertas', 'telegramTopeMensajesMinuto', datos?.telegramTopeMensajesMinuto)
   };
 }
 

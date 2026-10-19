@@ -21,4 +21,6 @@ INSERT INTO configuracion (clave, valor, descripcion) VALUES
   ('horario.hora_fin',                      '"17:30"',     'Hora a la que termina el horario laboral (HH:MM, 24 horas)'),
   ('alertas.minutos_sostenido_no_laboral',  '3',           'Minutos que algo debe seguir caído, fuera de horario laboral, antes de avisar por Telegram'),
   ('alertas.flapping_ventana_minutos',      '15',          'Ventana de tiempo (minutos) en la que se cuentan los cambios de estado para detectar un dispositivo inestable'),
-  ('alertas.flapping_cambios_umbral',       '4',           'Cantidad de cambios de estado dentro de la ventana para marcar un dispositivo como inestable');
+  ('alertas.flapping_cambios_umbral',       '4',           'Cantidad de cambios de estado dentro de la ventana para marcar un dispositivo como inestable'),
+  ('alertas.telegram_ventana_segundos',     '60',          'Segundos durante los que se juntan, en un solo mensaje de Telegram, los avisos de un mismo NVR (el primero sale al instante)'),
+  ('alertas.telegram_tope_mensajes_minuto', '10',          'Máximo de mensajes de Telegram por minuto; lo que no cabe se junta y sale después');

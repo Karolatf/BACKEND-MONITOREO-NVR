@@ -74,7 +74,7 @@ SELECT
   (SELECT COUNT(*) FROM zonas)         AS zonas,          -- 4
   (SELECT COUNT(*) FROM nvrs)          AS nvrs,           -- 40
   (SELECT COUNT(*) FROM camaras)       AS camaras,        -- 1048
-  (SELECT COUNT(*) FROM configuracion) AS configuracion;  -- 6
+  (SELECT COUNT(*) FROM configuracion) AS configuracion;  -- 8 (6 si tu base es anterior a los ajustes de Telegram: es normal)
 ```
 
 ## Consultas útiles
