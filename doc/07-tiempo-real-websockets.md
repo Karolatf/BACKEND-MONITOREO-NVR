@@ -16,7 +16,21 @@ Cada navegador que se conecta al WebSocket tiene que mandar su token de sesión 
 
 - `services/socketService.js` — guarda la conexión de Socket.IO para que otros archivos la puedan usar
 - `server.js` — configura el servidor de sockets y la validación del token
-- `services/monitorService.js` — manda los mensajes (`estado`, `evento`) cada vez que detecta algo
+- `services/monitorService.js` — manda los mensajes (`estado`, `evento`, `monitoreo`) cada vez que detecta algo
+
+## Mensajes que envía el servidor
+
+| Mensaje | Cuándo llega | Qué contiene |
+|---|---|---|
+| `estado` | Al conectarse y después de cada chequeo | Todas las zonas, con sus NVRs y cámaras |
+| `evento` | Cuando algo se cae o se recupera | El dispositivo y el tipo de evento |
+| `monitoreo` | Al conectarse y cada vez que cambia la situación del monitoreo | `fase` y `ultimoChequeoCompleto` |
+
+La `fase` puede ser `iniciando` (primer chequeo en curso), `activo` (todo normal), `sin_conectividad` (el equipo de monitoreo no alcanza los dispositivos; se muestra el último estado conocido) o `desactivado` (`MONITOREO_ACTIVO=false`). El dashboard la usa para mostrar un aviso arriba de las tarjetas, que desaparece cuando el monitoreo está `activo`.
+
+## "Sin verificar"
+
+El servidor abre el puerto **antes** de hacer el primer chequeo, para que la web nunca dependa de que la red de cámaras responda. Mientras un dispositivo no se ha chequeado, se envía con `estadoVisual: 'sin_verificar'` y `activo: null`: se pinta en gris con borde punteado y no cuenta ni como activo ni como caído. Lo que ya estaba caído antes de reiniciar el servidor sigue apareciendo caído (es el último estado conocido).
 
 ## Si la web se ve "trabada" o no actualiza
 

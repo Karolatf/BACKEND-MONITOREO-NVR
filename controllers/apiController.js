@@ -1,19 +1,23 @@
 // ── Controlador de la API ─────────────────────────────────────────────────────
 import {
   getUltimoEstado,
+  getEstadoMonitoreo,
   consumirEventosPendientes,
   obtenerHistorialFiltrado
 } from '../services/monitorService.js';
 import { generarExcelHistorial, generarPDFHistorial } from '../services/exportService.js';
 
 // ── GET /api/status ───────────────────────────────────────────────────────────
+// Además del estado de las zonas, devuelve `monitoreo` (fase y último chequeo
+// completo) para que el dashboard sepa si lo que muestra es actual o no.
 export async function getStatus(req, res) {
-  const estado = getUltimoEstado();
+  const estado    = getUltimoEstado();
+  const monitoreo = getEstadoMonitoreo();
   if (!estado) {
-    return res.json({ inicializando: true, mensaje: 'Ejecutando primer chequeo...' });
+    return res.json({ inicializando: true, monitoreo, mensaje: 'Ejecutando primer chequeo...' });
   }
   const eventosPendientes = consumirEventosPendientes();
-  res.json({ ...estado, eventosPendientes });
+  res.json({ ...estado, eventosPendientes, monitoreo });
 }
 
 // ── GET /api/historial ────────────────────────────────────────────────────────

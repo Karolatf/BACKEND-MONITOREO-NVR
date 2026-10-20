@@ -25,6 +25,14 @@ schtasks /run /tn "NVR Monitor - Servidor"
 2. Si no aparece, levantarlo: `schtasks /run /tn "NVR Monitor - Servidor"`
 3. Revisar la consola/logs por errores de conexión a la base de datos
 
+## "El dashboard dice «Sin conectividad con los dispositivos»"
+
+El equipo de monitoreo no alcanza la red de NVRs y cámaras (más del 80 % falló en el mismo chequeo). Es lo esperado si se está programando desde casa o fuera de la red del hospital. Si pasa en el equipo servidor, revisar su cable de red o WiFi. Mientras dure, no se registran eventos ni se envían alertas, y el aviso desaparece solo cuando vuelve la conectividad.
+
+## "Todos los dispositivos aparecen en gris («Sin verificar»)"
+
+El primer chequeo todavía no termina (con dispositivos que no responden puede tardar varios minutos) o el equipo no alcanza la red de cámaras. El login y el resto de secciones funcionan normal mientras tanto. Para programar desde casa sin que el monitoreo corra, poner `MONITOREO_ACTIVO=false` en el `.env` (ver doc 8).
+
 ## "Las alertas de Telegram no llegan"
 
 1. Confirmar que `TELEGRAM_TOKEN` y `TELEGRAM_CHAT_ID` estén bien puestos en el `.env`
@@ -66,3 +74,4 @@ Si el PC entra en **suspensión real**, no hay ningún ajuste de software (ni es
 - `Error: connect ECONNREFUSED 127.0.0.1:3306` → MySQL no está corriendo o los datos del `.env` están mal
 - `Falta JWT_SECRET` → esto ya no debería pasar (se genera solo), si aparece es que quedó código viejo
 - `Cannot find module '...'` → falta correr `npm install`
+- `el puerto 3000 ya está en uso` → ya hay otra terminal con el servidor abierto: cerrarla (`Ctrl + C`) y volver a ejecutar `npm start`

@@ -7,7 +7,10 @@ import { fileURLToPath }    from 'url';
 import { dirname, join }    from 'path';
 
 import { inicializarDB }                                          from './db/init.js';
-import { inicializarEstados, sincronizarEstadosDesdeDB, chequearTodo, getUltimoEstado } from './services/monitorService.js';
+import {
+  inicializarEstados, sincronizarEstadosDesdeDB, prepararEstadoInicial,
+  iniciarMonitoreo, marcarMonitoreoDesactivado, getUltimoEstado, getEstadoMonitoreo
+} from './services/monitorService.js';
 import apiRoutes                                                  from './routes/api.routes.js';
 import authRoutes                                                 from './routes/auth.routes.js';
 import usuariosRoutes                                             from './routes/usuarios.routes.js';
@@ -26,6 +29,11 @@ const __dirname  = dirname(__filename);
 const app       = express();
 const PORT      = process.env.PORT || 3000;
 const INTERVALO = (parseInt(process.env.INTERVALO_SEGUNDOS) || 20) * 1000;
+
+// Monitoreo encendido por defecto: si la variable no existe en el .env, se
+// monitorea. Solo se apaga con MONITOREO_ACTIVO=false, pensado para programar
+// fuera de la red del hospital (nunca en el equipo que hace de servidor).
+const MONITOREO_ACTIVO = (process.env.MONITOREO_ACTIVO ?? 'true').trim().toLowerCase() !== 'false';
 
 // ── Middlewares globales ──────────────────────────────────────────────────────
 app.use(express.json());
@@ -70,32 +78,72 @@ io.use((socket, next) => {
 
 io.on('connection', socket => {
   // Al conectarse, le mandamos el último estado conocido de una vez,
-  // para que no tenga que esperar al siguiente chequeo periódico.
+  // para que no tenga que esperar al siguiente chequeo periódico, junto con
+  // la situación del monitoreo (iniciando, activo, sin conectividad...).
   const estado = getUltimoEstado();
   if (estado) socket.emit('estado', estado);
+  socket.emit('monitoreo', getEstadoMonitoreo());
 });
 
 setIO(io);
 
+// ── Abrir el puerto HTTP ──────────────────────────────────────────────────────
+// Envuelto en una promesa para poder esperar a que el puerto quede abierto y
+// atrapar el error si no se puede abrir (por ejemplo, si ya está en uso).
+function escucharHTTP() {
+  return new Promise((resolve, reject) => {
+    httpServer.once('error', reject);
+    httpServer.listen(PORT, () => {
+      httpServer.off('error', reject);
+      resolve();
+    });
+  });
+}
+
 // ── Función de arranque ───────────────────────────────────────────────────────
+// Orden pensado para que el servidor web NUNCA dependa de la red que vigila:
+//   1. Lo que el servidor necesita para atender (base de datos, configuración,
+//      lista de dispositivos): es local y tarda menos de un segundo.
+//   2. Abrir el puerto: desde aquí ya funcionan el login, los reportes, la
+//      gestión de usuarios y dispositivos, y el dashboard.
+//   3. Arrancar el monitoreo en segundo plano. El primer chequeo puede tardar
+//      varios minutos si los dispositivos no responden (cada IP espera su
+//      timeout); mientras tanto el dashboard los muestra como "Sin verificar".
 async function iniciar() {
   try {
     await inicializarDB();
-    await cargarConfiguracion(); // Horario laboral y umbrales de alerta (Panel de Configuración)
-    await inicializarEstados(); // Lee los dispositivos de la base de datos
-    await sincronizarEstadosDesdeDB();
-    await chequearTodo();
+    await cargarConfiguracion();       // Horario laboral y umbrales de alerta (Panel de Configuración)
+    await inicializarEstados();        // Lee los dispositivos de la base de datos
+    await sincronizarEstadosDesdeDB(); // Lo que seguía caído antes de reiniciar, sigue caído
+    prepararEstadoInicial();           // El dashboard ya tiene qué mostrar antes del primer chequeo
 
-    setInterval(chequearTodo, INTERVALO);
-
-    httpServer.listen(PORT, () => {
-      console.log(`Servidor corriendo en http://localhost:${PORT}`);
-    });
+    await escucharHTTP();
+    console.log(`Servidor corriendo en http://localhost:${PORT}`);
 
   } catch (err) {
-    console.error('Error al iniciar el servidor:', err.message);
+    if (err.code === 'EADDRINUSE') {
+      console.error(
+        `Error al iniciar el servidor: el puerto ${PORT} ya está en uso. Lo más probable es que ` +
+        `haya otra terminal con el servidor abierto: ciérrala (Ctrl + C) y vuelve a intentar.`
+      );
+    } else {
+      console.error('Error al iniciar el servidor:', err.message);
+    }
     process.exit(1);
   }
+
+  if (!MONITOREO_ACTIVO) {
+    marcarMonitoreoDesactivado();
+    console.warn(
+      'AVISO: monitoreo DESACTIVADO (MONITOREO_ACTIVO=false en el .env). No se chequean ' +
+      'dispositivos, no se registran eventos y no se envían alertas. Solo para desarrollo: ' +
+      'en el equipo servidor esta variable debe quedar en true o no existir.'
+    );
+    return;
+  }
+
+  iniciarMonitoreo(INTERVALO);
+  console.log(`Monitoreo iniciado en segundo plano (un chequeo cada ${INTERVALO / 1000} s).`);
 }
 
 iniciar();

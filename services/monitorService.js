@@ -21,6 +21,9 @@ import { obtenerAlertas }            from './configuracionService.js';
 // fechaCaidaTexto       → fecha legible de esa misma caída (para el mensaje, aunque se avise después)
 // avisoSostenidoEnviado → evita reenviar el mismo aviso de "caída sostenida" en cada chequeo
 // exitos                → de 3 intentos, cuántos respondieron en el último chequeo
+// verificado            → si ya se le hizo al menos un chequeo real desde que arrancó
+//                         el servidor (o desde que se agregó). Mientras sea false, el
+//                         dashboard lo muestra como "Sin verificar", nunca como activo.
 // Los estados se guardan por ID del dispositivo en la base de datos (no por IP):
 // así, si la misma cámara está registrada en dos NVR, cada registro tiene su
 // propio estado y se puede renombrar o cambiar de IP un dispositivo sin perder
@@ -30,6 +33,24 @@ const estadosCamara = new Map(); // id de la cámara → estado
 
 let ultimoEstado        = null;
 const eventosPendientes = [];
+
+// ── Estado general del monitoreo ──────────────────────────────────────────────
+// Le dice al dashboard en qué situación está el motor de monitoreo, para que
+// nunca muestre datos que parezcan actuales cuando no lo son:
+//   'iniciando'        → el servidor ya atiende, pero el primer chequeo sigue en curso
+//   'activo'           → el último chequeo terminó bien; los estados son reales
+//   'sin_conectividad' → el chequeo de cordura descartó el último ciclo (el equipo de
+//                        monitoreo no alcanza los dispositivos): lo que se ve es el
+//                        último estado conocido, no el actual
+//   'desactivado'      → MONITOREO_ACTIVO=false en el .env (modo desarrollo)
+// ultimoChequeoCompleto → fecha (ISO) del último ciclo que sí actualizó estados.
+let estadoMonitoreo = { fase: 'iniciando', ultimoChequeoCompleto: null };
+
+function cambiarFase(fase) {
+  if (estadoMonitoreo.fase === fase) return;
+  estadoMonitoreo = { ...estadoMonitoreo, fase };
+  getIO()?.emit('monitoreo', estadoMonitoreo);
+}
 
 // Se compara contra el chequeo anterior para detectar la transición de
 // "no laboral" a "laboral" y mandar el resumen de la noche en ese momento.
@@ -54,7 +75,8 @@ function estadoInicial(extra = {}) {
     fechaCaidaTexto: null,
     avisoSostenidoEnviado: false,
     caidaNotificada: false, // ¿ya se le avisó a Telegram que está caído? (si no, tampoco se avisa su recuperación)
-    exitos: 3, // hasta el primer chequeo se asume que responde (igual que antes)
+    exitos: 3,         // solo se usa después del primer chequeo real (ver vistaDispositivo)
+    verificado: false, // hasta el primer chequeo real, el dashboard lo muestra "Sin verificar"
     ...extra
   };
 }
@@ -364,6 +386,20 @@ async function medirIp(ip) {
   return videoActivo ? exitosHTTP : 0;
 }
 
+// ── Qué se muestra de un dispositivo según lo que realmente se sabe de él ─────
+// - Nunca chequeado y sin caída registrada → "sin_verificar" (activo: null). No
+//   se pinta en verde por suposición: en un sistema de monitoreo, mostrar
+//   "activo" algo que nadie ha comprobado es peor que no mostrar nada.
+// - Nunca chequeado, pero su último evento en la base de datos fue una caída
+//   (ver sincronizarEstadosDesdeDB) → se muestra caído: es el último estado
+//   conocido, y lo que se sabe de él es que se cayó y no se ha recuperado.
+// - Ya chequeado → su resultado real, igual que siempre.
+function vistaDispositivo(est) {
+  if (!est.verificado && !est.enCaida) return { activo: null,  estadoVisual: 'sin_verificar' };
+  if (!est.verificado)                 return { activo: false, estadoVisual: 'caido' };
+  return { activo: est.exitos >= 2, estadoVisual: est.estadoVisual };
+}
+
 // ── Armar lo que se le manda al dashboard ─────────────────────────────────────
 // Misma estructura de siempre (zona → lista de NVRs, cada uno con sus
 // cámaras), construida a partir de los estados en memoria. Los dispositivos en
@@ -375,14 +411,14 @@ function construirResultado(zonas) {
       const est = estadosNVR.get(nvr.id) || estadoInicial();
       return {
         id: nvr.id, nombre: nvr.nombre, ip: nvr.ip,
-        activo: est.exitos >= 2, enCaida: est.enCaida, numCaidas: est.numCaidas,
-        estadoVisual: est.estadoVisual, inestable: est.inestable,
+        ...vistaDispositivo(est), enCaida: est.enCaida, numCaidas: est.numCaidas,
+        inestable: est.inestable,
         camaras: nvr.camaras.filter(cam => cam.activo).map(cam => {
           const camEst = estadosCamara.get(cam.id) || estadoInicial();
           return {
             id: cam.id, nombre: cam.nombre, ip: cam.ip,
-            activo: camEst.exitos >= 2, enCaida: camEst.enCaida,
-            estadoVisual: camEst.estadoVisual, inestable: camEst.inestable
+            ...vistaDispositivo(camEst), enCaida: camEst.enCaida,
+            inestable: camEst.inestable
           };
         })
       };
@@ -396,13 +432,13 @@ function construirResultado(zonas) {
 // dispositivo desde la web: el dashboard muestra el cambio de inmediato. A
 // propósito NO dispara un chequeo de red: así la regla de "2 fallos seguidos"
 // conserva su separación normal entre chequeos. Un dispositivo nuevo aparece
-// como normal y se revisa de verdad en el siguiente ciclo (igual que antes).
+// como "Sin verificar" y se revisa de verdad en el siguiente ciclo.
 export async function refrescarEstructura() {
   try {
     const zonas = await cargarZonasConDispositivos();
     reconciliarEstados(zonas);
     zonasActuales = zonas;
-    if (ultimoEstado === null) return; // todavía no hay primer chequeo que mostrar
+    if (ultimoEstado === null) return; // el servidor todavía no terminó de arrancar
     ultimoEstado = construirResultado(zonas);
     getIO()?.emit('estado', ultimoEstado);
   } catch (err) {
@@ -416,7 +452,8 @@ export async function refrescarEstructura() {
 // Lo que importa avisar por Telegram se le cuenta al notificador, que decide
 // cuándo y cómo mandarlo (agrupado por NVR, con topes: ver notificadorService.js).
 async function aplicarChequeo(est, exitos, ctx, laboralAhora) {
-  est.exitos = exitos;
+  est.exitos     = exitos;
+  est.verificado = true;
   const r = procesarChequeo(est, exitos);
 
   if (r.huboCaida) {
@@ -452,13 +489,28 @@ function publicarEvento(tipo, ctx) {
   getIO()?.emit('evento', evento);
 }
 
+// Ciclos saltados mientras un chequeo largo seguía corriendo. Se avisa una sola
+// vez al empezar a saltar y se resume al terminar, en vez de llenar la consola
+// con la misma línea cada 20 segundos (pasa, por ejemplo, cuando el equipo no
+// alcanza los dispositivos y cada IP espera su timeout completo).
+let ciclosSaltados     = 0;
+let avisoSaltoMostrado = false;
+
 // ── Chequeo completo ──────────────────────────────────────────────────────────
 export async function chequearTodo() {
   if (chequeoEnCurso) {
-    console.log('Chequeo anterior todavía en curso — se salta este ciclo para no solaparlos.');
+    ciclosSaltados++;
+    // Solo se avisa con el monitoreo en marcha normal: ahí un chequeo lento sí
+    // es señal de algo (congestión, equipos lentos). Mientras arranca o sin
+    // conectividad, es lo esperado y ya hay otros mensajes que lo explican.
+    if (ciclosSaltados === 1 && estadoMonitoreo.fase === 'activo') {
+      avisoSaltoMostrado = true;
+      console.log('Chequeo anterior todavía en curso — se saltarán los ciclos que se crucen con él hasta que termine.');
+    }
     return;
   }
   chequeoEnCurso = true;
+  const inicioChequeo = Date.now();
 
   try {
     await reintentarPendientes(); // Primero, reintentar lo que quedó pendiente de Telegram
@@ -507,11 +559,18 @@ export async function chequearTodo() {
     const porcentajeFallo = totalDispositivos > 0 ? (totalFallidos / totalDispositivos) * 100 : 0;
 
     if (porcentajeFallo > UMBRAL_CORDURA_PORCENTAJE) {
-      console.log(
-        `Chequeo omitido: ${porcentajeFallo.toFixed(0)}% de los dispositivos fallaron a la vez. ` +
-        `Es más probable que sea el equipo de monitoreo el que perdió conectividad, no la red del ` +
-        `hospital — no se actualiza ningún estado ni se envía ninguna alerta este ciclo.`
-      );
+      // Se avisa en consola solo al ENTRAR en esta situación; mientras siga
+      // igual, los ciclos se descartan en silencio y se avisa de nuevo cuando
+      // vuelva la conectividad (más abajo).
+      if (estadoMonitoreo.fase !== 'sin_conectividad') {
+        console.log(
+          `Chequeo omitido: ${porcentajeFallo.toFixed(0)}% de los dispositivos fallaron a la vez. ` +
+          `Es más probable que sea el equipo de monitoreo el que perdió conectividad, no la red del ` +
+          `hospital — no se actualiza ningún estado ni se envía ninguna alerta mientras siga así. ` +
+          `Se seguirá intentando en cada ciclo y se avisará aquí cuando se recupere.`
+        );
+      }
+      cambiarFase('sin_conectividad');
       return;
     }
 
@@ -545,6 +604,16 @@ export async function chequearTodo() {
     ultimoEstado = construirResultado(zonasFinal);
     getIO()?.emit('estado', ultimoEstado); // Empuja el estado a todos los navegadores conectados, al instante
 
+    // Este ciclo sí actualizó estados reales
+    const faseAnterior = estadoMonitoreo.fase;
+    estadoMonitoreo = { ...estadoMonitoreo, ultimoChequeoCompleto: new Date().toISOString() };
+    if (faseAnterior === 'iniciando') {
+      console.log(`Monitoreo activo: primer chequeo completado en ${segundosDesde(inicioChequeo)} s.`);
+    } else if (faseAnterior === 'sin_conectividad') {
+      console.log('Conectividad con los dispositivos restablecida — el monitoreo continúa normalmente.');
+    }
+    cambiarFase('activo');
+
     // Al pasar de horario no laboral a laboral, mandar el resumen de la noche
     if (eraLaboralAnterior === false && laboralAhora === true) {
       await enviarResumenNocturno();
@@ -559,7 +628,41 @@ export async function chequearTodo() {
     console.error('Error inesperado durante el chequeo:', err.message);
   } finally {
     chequeoEnCurso = false; // SIEMPRE se libera el candado, incluso si algo falló
+    if (avisoSaltoMostrado) {
+      console.log(`Chequeo terminado en ${segundosDesde(inicioChequeo)} s — se saltaron ${ciclosSaltados} ciclo(s) mientras corría.`);
+    }
+    ciclosSaltados     = 0;
+    avisoSaltoMostrado = false;
   }
+}
+
+function segundosDesde(inicio) {
+  return Math.round((Date.now() - inicio) / 1000);
+}
+
+// ── Arrancar el monitoreo en segundo plano ────────────────────────────────────
+// server.js lo llama DESPUÉS de abrir el puerto: el servidor web nunca depende
+// de que la red de dispositivos responda. El primer chequeo empieza de
+// inmediato, pero no se espera (sin await): mientras corre, el dashboard ya
+// carga y muestra los dispositivos como "Sin verificar". chequearTodo maneja
+// sus propios errores; el .catch es solo una red de seguridad adicional.
+export function iniciarMonitoreo(intervaloMs) {
+  const ejecutar = () => chequearTodo().catch(err => console.error('Error inesperado en el ciclo de monitoreo:', err.message));
+  ejecutar();
+  setInterval(ejecutar, intervaloMs);
+}
+
+// ── Modo desarrollo: monitoreo apagado (MONITOREO_ACTIVO=false) ───────────────
+export function marcarMonitoreoDesactivado() {
+  cambiarFase('desactivado');
+}
+
+// ── Estado inicial para el dashboard, antes del primer chequeo ────────────────
+// Se arma con lo que ya se sabe al arrancar (estructura de la base de datos y
+// caídas que seguían abiertas), para que el dashboard pueda mostrarse apenas
+// el servidor abre el puerto.
+export function prepararEstadoInicial() {
+  ultimoEstado = construirResultado(zonasActuales);
 }
 
 // ── Avisos de parpadeo (inestable / se estabilizó) y de caída sostenida nocturna ──
@@ -654,7 +757,8 @@ export async function obtenerHistorialFiltrado({ desde, hasta, ip, tipo, tipoDis
 }
 
 // ── Getters para la API ───────────────────────────────────────────────────────
-export function getUltimoEstado() { return ultimoEstado; }
+export function getUltimoEstado()    { return ultimoEstado; }
+export function getEstadoMonitoreo() { return estadoMonitoreo; }
 
 export function consumirEventosPendientes() {
   const copia = [...eventosPendientes];
