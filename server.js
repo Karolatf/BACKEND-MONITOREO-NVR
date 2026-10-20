@@ -17,6 +17,7 @@ import usuariosRoutes                                             from './routes
 import perfilRoutes                                               from './routes/perfil.routes.js';
 import dispositivosRoutes                                         from './routes/dispositivos.routes.js';
 import configuracionRoutes                                        from './routes/configuracion.routes.js';
+import informesRoutes                                             from './routes/informes.routes.js';
 import { cargarConfiguracion }                                    from './services/configuracionService.js';
 import { setIO }                                                  from './services/socketService.js';
 import { verificarToken }                                         from './services/authService.js';
@@ -51,6 +52,7 @@ app.use('/api/usuarios', usuariosRoutes); // Gestión de usuarios: exclusiva sup
 app.use('/api/perfil',   perfilRoutes);   // Mi Perfil: cualquier usuario logueado
 app.use('/api/dispositivos', dispositivosRoutes); // NVRs, cámaras y Access Points: permiso gestionar_dispositivos
 app.use('/api/configuracion', configuracionRoutes); // Panel de Configuración: horario y alertas (2 permisos)
+app.use('/api/informes',      informesRoutes);      // Gráficas e Informes: ver_graficas (+ exportar_reportes para el PDF)
 app.use('/api',          apiRoutes);      // Status/historial: protegidas por JWT
 
 // ── Servidor HTTP + WebSockets (tiempo real) ──────────────────────────────────

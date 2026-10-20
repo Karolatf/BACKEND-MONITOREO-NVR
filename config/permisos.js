@@ -32,7 +32,12 @@ export const PERMISOS_DISPONIBLES = [
   {
     clave: 'exportar_reportes',
     nombre: 'Exportar reportes',
-    descripcion: 'Descargar el historial de eventos en Excel y PDF'
+    descripcion: 'Descargar el historial de eventos en Excel y PDF, y el informe mensual en PDF (este último requiere también «Ver gráficas y reportes»)'
+  },
+  {
+    clave: 'ver_graficas',
+    nombre: 'Ver gráficas y reportes',
+    descripcion: 'Entrar a la sección Gráficas e Informes: disponibilidad, caídas, comparativo mensual y ranking de dispositivos'
   }
 ];
 
