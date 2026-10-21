@@ -45,7 +45,8 @@ Y luego correr `npm run crear-admin` de nuevo con ese mismo usuario.
 - Mientras la persona sigue usando la página activamente, el token se renueva solo cada 5 minutos, así que no lo saca a media jornada
 - Si pasan **15 minutos sin mover el mouse ni hacer clic**, la sesión se cierra automáticamente y hay que volver a loguearse
 - Si se **cierra la pestaña o el navegador**, hay que volver a loguearse al abrir de nuevo (la sesión no se guarda de forma permanente en el navegador)
-- Si se **reinicia el servidor** (Git Bash cerrado, PC reiniciado, `npm run dev` vuelto a correr), **todas las sesiones activas se cierran** — es intencional, por seguridad, ya que la clave de firma de las sesiones se genera nueva en cada arranque
+- Si se **reinicia el servidor** (git pull, PC reiniciado, corte de luz), las sesiones **siguen abiertas**, siempre que `JWT_SECRET` esté configurado en el `.env` (ver doc 8). Si no está configurado, el servidor usa una clave temporal y **cada reinicio cierra todas las sesiones**
+- Para **cerrar a la fuerza todas las sesiones activas** (ej: se sospecha que alguien no autorizado tiene una sesión abierta): cambiar el valor de `JWT_SECRET` en el `.env` y reiniciar el servidor
 
 ## Bloqueo por intentos fallidos
 

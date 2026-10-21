@@ -6,12 +6,36 @@ import { getPool }                from '../db/conexion.js';
 import { enviarCodigoRecuperacion } from './emailService.js';
 import { validarFortalezaPassword } from '../utils/validarPassword.js';
 
-// El secreto se genera aleatoriamente en cada arranque del servidor (no se lee
-// del .env). Esto invalida automáticamente TODAS las sesiones anteriores cada
-// vez que el proceso se reinicia (ej: cerrar Git Bash, apagar el servidor,
-// reiniciar con nodemon por un cambio de archivo): cualquier token firmado con
-// el secreto anterior deja de ser válido y exige volver a iniciar sesión.
-const JWT_SECRET     = crypto.randomBytes(48).toString('hex');
+// ── Clave de firma de las sesiones (JWT) ──────────────────────────────────────
+// Se lee de JWT_SECRET en el .env. Con una clave fija, las sesiones sobreviven
+// a los reinicios del servidor (git pull, reinicio del PC, corte de luz), algo
+// necesario en el PC que queda como servidor 24/7 y en la pantalla con el rol
+// "visualizacion", que no debe quedarse en el login después de un reinicio.
+//
+// Si JWT_SECRET está vacío, no existe o es demasiado corto (ej. la Mac de
+// desarrollo), se genera una clave temporal aleatoria en cada arranque: el
+// sistema funciona igual, pero cada reinicio cierra todas las sesiones. En ese
+// caso se avisa en la consola.
+//
+// Para cerrar a la fuerza todas las sesiones activas: cambiar el valor de
+// JWT_SECRET en el .env y reiniciar el servidor.
+const LONGITUD_MINIMA_SECRETO = 32;
+const JWT_SECRET_ENV          = (process.env.JWT_SECRET || '').trim();
+
+let JWT_SECRET;
+if (JWT_SECRET_ENV.length >= LONGITUD_MINIMA_SECRETO) {
+  JWT_SECRET = JWT_SECRET_ENV;
+} else {
+  JWT_SECRET = crypto.randomBytes(48).toString('hex');
+  console.warn(
+    JWT_SECRET_ENV
+      ? `AVISO: JWT_SECRET en el .env es muy corto (mínimo ${LONGITUD_MINIMA_SECRETO} caracteres). ` +
+        'Se usa una clave temporal: cada reinicio del servidor cerrará todas las sesiones.'
+      : 'AVISO: JWT_SECRET no está configurado en el .env. ' +
+        'Se usa una clave temporal: cada reinicio del servidor cerrará todas las sesiones.'
+  );
+}
+
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '20m';
 const SALT_ROUNDS    = 12;
 
