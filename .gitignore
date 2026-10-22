@@ -1,3 +1,4 @@
 node_modules/
 .env
-*.logscripts/test_gmail.mjs
+*.log
+scripts/test_gmail.mjs
