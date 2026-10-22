@@ -34,6 +34,18 @@ Reglas que la base hace cumplir sola:
 
 > El servidor **lee los dispositivos de estas tablas** (ya no existe `config/dispositivos.js`), y lo hace en cada chequeo: no hace falta reiniciarlo al agregar, editar o eliminar un NVR o una cámara (ver doc 3). Los Access Points ya se pueden guardar, pero todavía no se monitorean.
 
+## Cómo se consulta el historial de eventos en la web
+
+La tabla `eventos` guarda **todo** desde que se instaló el sistema; no se borra nada con el tiempo. En el dashboard se consulta así:
+
+- Se muestran **100 eventos por página**, del más reciente al más antiguo, con controles para cambiar de página **arriba y abajo** de la tabla.
+- **Sin rango de fechas:** solo aparecen los eventos de los **últimos 7 días**, para que la vista cargue rápido. La tabla lo avisa encima de los resultados.
+- **Con rango de fechas:** aparece **todo** lo guardado en ese rango, aunque sea de hace meses.
+- Los demás filtros (IP o nombre, hora, estado, tipo) se combinan con lo anterior.
+- **Exportar** (Excel o PDF) usa los mismos filtros, pero junta todas las páginas en un solo archivo (hasta 5000 filas).
+
+Los 100 por página y los 7 días están definidos al inicio de `controllers/apiController.js` (`EVENTOS_POR_PAGINA` y `DIAS_SIN_FILTRO_FECHA`).
+
 ## Instalar o recrear la base de datos desde cero
 
 **Antes de empezar** (solo si ya existe una base anterior): detén el servidor de Node y, en Workbench conectado como **root**, corre:

@@ -3,7 +3,8 @@ import {
   getUltimoEstado,
   getEstadoMonitoreo,
   consumirEventosPendientes,
-  obtenerHistorialFiltrado
+  obtenerHistorialFiltrado,
+  obtenerHistorialPaginado
 } from '../services/monitorService.js';
 import { generarExcelHistorial, generarPDFHistorial } from '../services/exportService.js';
 
@@ -20,20 +21,70 @@ export async function getStatus(req, res) {
   res.json({ ...estado, eventosPendientes, monitoreo });
 }
 
+// ── Historial: reglas de paginación ───────────────────────────────────────────
+// - Cada página trae 100 eventos.
+// - Sin rango de fechas, se muestran solo los eventos de los últimos
+//   DIAS_SIN_FILTRO_FECHA días, para que la vista cargue rápido.
+// - Con rango de fechas, se puede llegar a TODO lo guardado en ese rango,
+//   aunque sea de hace meses.
+const EVENTOS_POR_PAGINA    = 100;
+const DIAS_SIN_FILTRO_FECHA = 7;
+
+// Fecha local "YYYY-MM-DD 00:00:00" de hace N días (mismo formato que envía
+// el frontend en desde/hasta).
+function inicioDeHaceDias(dias) {
+  const d   = new Date();
+  d.setDate(d.getDate() - dias);
+  const pad = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} 00:00:00`;
+}
+
+// Si no se eligió rango de fechas, limita la consulta a los últimos días.
+function aplicarVentanaPorDefecto(desde, hasta) {
+  if (desde || hasta) return { desde, hasta, ventanaDias: null };
+  return { desde: inicioDeHaceDias(DIAS_SIN_FILTRO_FECHA), hasta, ventanaDias: DIAS_SIN_FILTRO_FECHA };
+}
+
 // ── GET /api/historial ────────────────────────────────────────────────────────
 // Params opcionales: desde, hasta (YYYY-MM-DD HH:MM:SS), ip, tipo,
-//                    tipoDispositivo, hora (0-23)
+//                    tipoDispositivo, hora (0-23), pagina (1, 2, 3...)
+// Responde: { eventos, total, pagina, porPagina, totalPaginas, ventanaDias }
+// `ventanaDias` es null cuando hay rango de fechas, o el número de días que se
+// están mostrando cuando no lo hay (el frontend lo usa para avisarlo).
 export async function getHistorial(req, res) {
-  const { desde, hasta, ip, tipo, tipoDispositivo, hora } = req.query;
-  const eventos = await obtenerHistorialFiltrado({ desde, hasta, ip, tipo, tipoDispositivo, hora });
-  res.json({ eventos, total: eventos.length });
+  const { ip, tipo, tipoDispositivo, hora } = req.query;
+  const { desde, hasta, ventanaDias } = aplicarVentanaPorDefecto(req.query.desde, req.query.hasta);
+
+  const paginaPedida = Math.max(1, parseInt(req.query.pagina, 10) || 1);
+
+  let { eventos, total } = await obtenerHistorialPaginado({
+    desde, hasta, ip, tipo, tipoDispositivo, hora,
+    pagina: paginaPedida, porPagina: EVENTOS_POR_PAGINA
+  });
+
+  const totalPaginas = Math.max(1, Math.ceil(total / EVENTOS_POR_PAGINA));
+
+  // Si se pidió una página que ya no existe (ej. cambió el filtro y ahora hay
+  // menos resultados), se devuelve la última que sí existe.
+  let pagina = paginaPedida;
+  if (pagina > totalPaginas) {
+    pagina = totalPaginas;
+    ({ eventos } = await obtenerHistorialPaginado({
+      desde, hasta, ip, tipo, tipoDispositivo, hora,
+      pagina, porPagina: EVENTOS_POR_PAGINA
+    }));
+  }
+
+  res.json({ eventos, total, pagina, porPagina: EVENTOS_POR_PAGINA, totalPaginas, ventanaDias });
 }
 
 // ── GET /api/historial/exportar?formato=excel|pdf ─────────────────────────────
-// Respeta los mismos filtros que la vista de historial, pero sin el límite de
-// 200 filas (hasta 5000, suficiente para cualquier reporte razonable).
+// Respeta los mismos filtros que la vista de historial (incluida la ventana de
+// los últimos días cuando no hay rango de fechas), pero sin paginar: exporta
+// todas las páginas juntas, hasta 5000 filas.
 export async function exportarHistorial(req, res) {
-  const { desde, hasta, ip, tipo, tipoDispositivo, hora, formato } = req.query;
+  const { ip, tipo, tipoDispositivo, hora, formato } = req.query;
+  const { desde, hasta, ventanaDias } = aplicarVentanaPorDefecto(req.query.desde, req.query.hasta);
 
   if (formato !== 'excel' && formato !== 'pdf') {
     return res.status(400).json({ error: 'Formato inválido. Usa formato=excel o formato=pdf.' });
@@ -43,7 +94,8 @@ export async function exportarHistorial(req, res) {
     const eventos = await obtenerHistorialFiltrado({ desde, hasta, ip, tipo, tipoDispositivo, hora, limite: 5000 });
 
     const partesFiltro = [];
-    if (desde || hasta) partesFiltro.push(`Fecha: ${desde || '...'} a ${hasta || '...'}`);
+    if (ventanaDias)    partesFiltro.push(`Últimos ${ventanaDias} días`);
+    else                partesFiltro.push(`Fecha: ${desde || '...'} a ${hasta || '...'}`);
     if (ip)             partesFiltro.push(`IP/Nombre: ${ip}`);
     if (tipo)           partesFiltro.push(`Tipo: ${tipo === 'caida' ? 'Caída' : 'Recuperación'}`);
     if (tipoDispositivo)partesFiltro.push(`Dispositivo: ${tipoDispositivo === 'nvr' ? 'NVR' : 'Cámara'}`);

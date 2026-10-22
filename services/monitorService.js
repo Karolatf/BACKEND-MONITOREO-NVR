@@ -724,35 +724,68 @@ function construirResumenParaNotificador(zonas) {
 }
 
 // ── Historial con filtros ─────────────────────────────────────────────────────
+// Arma el WHERE compartido por la vista paginada y la exportación, para que
+// ambas apliquen exactamente los mismos filtros.
+function construirFiltroHistorial({ desde, hasta, ip, tipo, tipoDispositivo, hora } = {}) {
+  let where    = ' WHERE 1=1';
+  const params = [];
+
+  if (desde) { where += ' AND fecha >= ?'; params.push(desde); }
+  if (hasta) { where += ' AND fecha <= ?'; params.push(hasta); }
+
+  if (ip) {
+    where += ' AND (ip LIKE ? OR nombre LIKE ?)';
+    params.push(`%${ip}%`, `%${ip}%`);
+  }
+
+  if (tipo) { where += ' AND tipo = ?'; params.push(tipo); }
+  if (tipoDispositivo) { where += ' AND tipo_dispositivo = ?'; params.push(tipoDispositivo); }
+
+  if (hora !== undefined && hora !== null && hora !== '') {
+    where += ' AND HOUR(fecha) = ?';
+    params.push(parseInt(hora));
+  }
+
+  return { where, params };
+}
+
+// Usado por la exportación (Excel/PDF): todas las filas que cumplen los
+// filtros, hasta `limite`.
 export async function obtenerHistorialFiltrado({ desde, hasta, ip, tipo, tipoDispositivo, hora, limite = 200 } = {}) {
   try {
-    let query    = 'SELECT * FROM eventos WHERE 1=1';
-    const params = [];
-
-    if (desde) { query += ' AND fecha >= ?'; params.push(desde); }
-    if (hasta) { query += ' AND fecha <= ?'; params.push(hasta); }
-
-    if (ip) {
-      query += ' AND (ip LIKE ? OR nombre LIKE ?)';
-      params.push(`%${ip}%`, `%${ip}%`);
-    }
-
-    if (tipo) { query += ' AND tipo = ?'; params.push(tipo); }
-    if (tipoDispositivo) { query += ' AND tipo_dispositivo = ?'; params.push(tipoDispositivo); }
-
-    if (hora !== undefined && hora !== null && hora !== '') {
-      query += ' AND HOUR(fecha) = ?';
-      params.push(parseInt(hora));
-    }
-
-    query += ' ORDER BY fecha DESC LIMIT ?';
-    params.push(limite);
-
-    const [rows] = await getPool().query(query, params);
+    const { where, params } = construirFiltroHistorial({ desde, hasta, ip, tipo, tipoDispositivo, hora });
+    const [rows] = await getPool().query(
+      `SELECT * FROM eventos${where} ORDER BY fecha DESC LIMIT ?`,
+      [...params, limite]
+    );
     return rows;
   } catch (err) {
     console.error('Error al obtener historial:', err.message);
     return [];
+  }
+}
+
+// Usado por la vista del historial: una página de resultados más el total de
+// filas que cumplen los filtros (para calcular cuántas páginas hay).
+export async function obtenerHistorialPaginado({ desde, hasta, ip, tipo, tipoDispositivo, hora, pagina = 1, porPagina = 100 } = {}) {
+  try {
+    const { where, params } = construirFiltroHistorial({ desde, hasta, ip, tipo, tipoDispositivo, hora });
+
+    const [[{ total }]] = await getPool().query(
+      `SELECT COUNT(*) AS total FROM eventos${where}`,
+      params
+    );
+
+    const offset = (pagina - 1) * porPagina;
+    const [rows] = await getPool().query(
+      `SELECT * FROM eventos${where} ORDER BY fecha DESC, id DESC LIMIT ? OFFSET ?`,
+      [...params, porPagina, offset]
+    );
+
+    return { eventos: rows, total: Number(total) };
+  } catch (err) {
+    console.error('Error al obtener historial paginado:', err.message);
+    return { eventos: [], total: 0 };
   }
 }
 
