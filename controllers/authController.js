@@ -1,5 +1,6 @@
 // ── Controlador de autenticación ──────────────────────────────────────────────
 import { login, refrescarToken, solicitarRecuperacion, restablecerPassword, obtenerHistorialLogin } from '../services/authService.js';
+import { obtenerPreferencias } from '../services/preferenciasService.js';
 import { registrarFallo, limpiarIntentos, registrarFalloRecuperacion, limpiarIntentosRecuperacion } from '../middleware/rateLimitLogin.js';
 
 // ── POST /api/auth/login ──────────────────────────────────────────────────────
@@ -35,7 +36,15 @@ export async function postLogin(req, res) {
     }
 
     limpiarIntentos(req);
-    res.json({ token: resultado.token, usuario: resultado.usuario });
+    // Las preferencias de la cuenta (tema, idioma, notificaciones) viajan con
+    // el login, para que el dashboard abra directamente con las de esta persona.
+    const { disponible, preferencias } = await obtenerPreferencias(resultado.usuario.id);
+    res.json({
+      token: resultado.token,
+      usuario: resultado.usuario,
+      preferenciasDisponibles: disponible,
+      preferencias
+    });
   } catch (err) {
     console.error('Error en login:', err.message);
     res.status(500).json({ error: 'Error interno al iniciar sesión.' });

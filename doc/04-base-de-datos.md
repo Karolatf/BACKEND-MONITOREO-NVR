@@ -34,6 +34,16 @@ Reglas que la base hace cumplir sola:
 
 > El servidor **lee los dispositivos de estas tablas** (ya no existe `config/dispositivos.js`), y lo hace en cada chequeo: no hace falta reiniciarlo al agregar, editar o eliminar un NVR o una cámara (ver doc 3). Los Access Points ya se pueden guardar, pero todavía no se monitorean.
 
+## Preferencias de cada usuario
+
+El tema (oscuro/claro), el idioma y las notificaciones en pantalla se guardan en la tabla `preferencias_usuario`, una fila por usuario. Así siguen a la persona en cualquier equipo (PC, celular) y, en un PC compartido, cada quien ve su propia configuración.
+
+- Si un usuario no tiene fila, todavía no ha cambiado nada y usa los valores de fábrica: tema oscuro, español y notificaciones activas.
+- La pantalla de **login** se ve con la configuración del último usuario que entró en ese equipo (todavía no se sabe quién va a entrar). Al iniciar sesión, cambia a la de esa persona.
+- Si en un equipo no se ha ejecutado `09_schema_preferencias.sql`, el sistema funciona como antes (preferencias solo en el navegador) y la consola lo avisa al primer uso.
+
+Para crear la tabla en una base que ya está funcionando, basta con ejecutar `09_schema_preferencias.sql` como `app_user`; no hay que reinstalar nada.
+
 ## Cómo se consulta el historial de eventos en la web
 
 La tabla `eventos` guarda **todo** desde que se instaló el sistema; no se borra nada con el tiempo. En el dashboard se consulta así:
@@ -68,6 +78,7 @@ Después, corre los archivos de la carpeta `db/` **en este orden** (copiar el co
 | 6 | `06_schema_configuracion.sql` | **app_user** | Crea `configuracion` |
 | 7 | `07_datos_iniciales.sql` | **app_user** | Carga las 4 zonas y los valores de configuración |
 | 8 | `08_datos_dispositivos.sql` | **app_user** | Carga los 40 NVRs y 1048 cámaras actuales |
+| 9 | `09_schema_preferencias.sql` | **app_user** | Crea `preferencias_usuario` (tema, idioma y notificaciones de cada usuario) |
 
 Por último, crear el primer administrador (ver doc 5):
 
