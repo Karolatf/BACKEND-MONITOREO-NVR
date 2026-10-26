@@ -4,7 +4,9 @@ import {
   getEstadoMonitoreo,
   consumirEventosPendientes,
   obtenerHistorialFiltrado,
-  obtenerHistorialPaginado
+  obtenerHistorialPaginado,
+  getVerificacion,
+  solicitarVerificacionInmediata
 } from '../services/monitorService.js';
 import { generarExcelHistorial, generarPDFHistorial } from '../services/exportService.js';
 
@@ -18,7 +20,15 @@ export async function getStatus(req, res) {
     return res.json({ inicializando: true, monitoreo, mensaje: 'Ejecutando primer chequeo...' });
   }
   const eventosPendientes = consumirEventosPendientes();
-  res.json({ ...estado, eventosPendientes, monitoreo });
+  res.json({ ...estado, eventosPendientes, monitoreo, verificacion: getVerificacion() });
+}
+
+// ── POST /api/verificar ───────────────────────────────────────────────────────
+// Botón "Actualizar" del dashboard: pide un chequeo inmediato. Responde enseguida
+// (no espera a que termine); el resultado llega a todos por WebSocket.
+// estado: 'iniciado' | 'en_curso' | 'reciente' (con `segundos`) | 'desactivado'
+export async function postVerificar(req, res) {
+  res.json(solicitarVerificacionInmediata());
 }
 
 // ── Historial: reglas de paginación ───────────────────────────────────────────

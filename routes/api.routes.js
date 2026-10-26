@@ -1,6 +1,6 @@
 // ── Rutas de la API ───────────────────────────────────────────────────────────
 import { Router }                  from 'express';
-import { getStatus, getHistorial, exportarHistorial } from '../controllers/apiController.js';
+import { getStatus, getHistorial, exportarHistorial, postVerificar } from '../controllers/apiController.js';
 import { requiereAuth }            from '../middleware/authMiddleware.js';
 import { requierePermiso }         from '../middleware/permisos.js';
 
@@ -8,6 +8,7 @@ const router = Router();
 
 router.get('/status',    requiereAuth, getStatus);    // Estado en tiempo real de NVRs
 router.get('/historial', requiereAuth, getHistorial); // Historial con filtros
+router.post('/verificar', requiereAuth, postVerificar); // Botón Actualizar: chequeo inmediato (cualquier usuario)
 
 // Exportar requiere el permiso "exportar_reportes" (el súper admin siempre
 // puede; a un analista o al rol visualización hay que otorgárselo explícitamente

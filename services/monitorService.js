@@ -496,6 +496,49 @@ function publicarEvento(tipo, ctx) {
 let ciclosSaltados     = 0;
 let avisoSaltoMostrado = false;
 
+// ── Verificación inmediata (botón "Actualizar" del dashboard) ─────────────────
+// Cualquier usuario puede pedir un chequeo sin esperar al siguiente ciclo.
+// Protecciones, para no saturar la red de cámaras si varias personas oprimen
+// el botón a la vez:
+// - Si ya hay un chequeo corriendo (automático o pedido por otro usuario), no
+//   se lanza otro: se espera ese y se avisa cuando termine.
+// - Si una verificación pedida terminó hace menos de ESPERA_ENTRE_VERIFICACIONES_MS,
+//   no se repite: los datos que hay ya son de hace unos segundos.
+// A todos los navegadores se les avisa por WebSocket ('verificacion') cuándo
+// empieza y cuándo termina, para que el botón se vea igual en todas partes.
+const ESPERA_ENTRE_VERIFICACIONES_MS = 15000;
+let verificacion = { enCurso: false, terminoEn: null };
+
+export function getVerificacion() { return verificacion; }
+
+export function solicitarVerificacionInmediata() {
+  if (estadoMonitoreo.fase === 'desactivado') return { estado: 'desactivado' };
+  if (verificacion.enCurso)                   return { estado: 'en_curso' };
+
+  if (verificacion.terminoEn) {
+    const hace = Date.now() - new Date(verificacion.terminoEn).getTime();
+    if (hace < ESPERA_ENTRE_VERIFICACIONES_MS) {
+      return { estado: 'reciente', segundos: Math.max(1, Math.round(hace / 1000)) };
+    }
+  }
+
+  verificacion = { ...verificacion, enCurso: true };
+  getIO()?.emit('verificacion', verificacion);
+
+  // Si justo hay un chequeo automático en marcha, ese mismo sirve: al
+  // terminar (en el finally de chequearTodo) se cierra la verificación.
+  if (chequeoEnCurso) return { estado: 'en_curso' };
+
+  chequearTodo().catch(err => console.error('Error en la verificación inmediata:', err.message));
+  return { estado: 'iniciado' };
+}
+
+function cerrarVerificacionSiCorresponde() {
+  if (!verificacion.enCurso) return;
+  verificacion = { enCurso: false, terminoEn: new Date().toISOString() };
+  getIO()?.emit('verificacion', verificacion);
+}
+
 // ── Chequeo completo ──────────────────────────────────────────────────────────
 export async function chequearTodo() {
   if (chequeoEnCurso) {
@@ -628,6 +671,7 @@ export async function chequearTodo() {
     console.error('Error inesperado durante el chequeo:', err.message);
   } finally {
     chequeoEnCurso = false; // SIEMPRE se libera el candado, incluso si algo falló
+    cerrarVerificacionSiCorresponde(); // si alguien pidió "Actualizar", avisarle que ya terminó
     if (avisoSaltoMostrado) {
       console.log(`Chequeo terminado en ${segundosDesde(inicioChequeo)} s — se saltaron ${ciclosSaltados} ciclo(s) mientras corría.`);
     }
