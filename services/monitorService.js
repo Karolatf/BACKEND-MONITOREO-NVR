@@ -1,4 +1,5 @@
 // ── Servicio de monitoreo de NVRs y cámaras ──────────────────────────────────
+import http from 'http';
 import net from 'net';
 import { cargarZonasConDispositivos } from './dispositivosService.js';
 import { getPool }                    from '../db/conexion.js';
@@ -189,15 +190,38 @@ async function verificarDispositivo(ip) {
     `http://${ip}/doc/page/login.asp`
   ];
   try {
-    await Promise.any(urls.map(url => {
-      const ctrl = new AbortController();
-      const t    = setTimeout(() => ctrl.abort(), 4000);
-      return fetch(url, { signal: ctrl.signal }).finally(() => clearTimeout(t));
-    }));
+    await Promise.any(urls.map(url => peticionHttpResponde(url, 4000)));
     return true;
   } catch {
     return false; // Promise.any solo lanza si TODAS las URLs fallaron
   }
+}
+
+// ¿El equipo contesta por HTTP? Cualquier respuesta cuenta (200, 401, 404...):
+// lo que importa es que haya alguien del otro lado. Apenas llega la cabecera
+// de la respuesta, se cierra la conexión sin descargar el contenido.
+//
+// Se usa el módulo `http` de Node y NO fetch(): fetch deja el contenido de la
+// respuesta "pendiente" mientras nadie lo lee, y con más de mil equipos
+// cerrando conexiones a la vez eso disparaba un error interno de Node
+// (AssertionError en undici, `assert(!this.paused)`) que tumbaba el servidor
+// completo. Con `http` se controla y se cierra cada conexión explícitamente.
+function peticionHttpResponde(url, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let terminado = false;
+    const terminar = (fn, valor) => {
+      if (terminado) return;
+      terminado = true;
+      fn(valor);
+    };
+
+    const req = http.get(url, { timeout: timeoutMs, agent: false }, res => {
+      res.destroy();            // no hace falta el contenido
+      terminar(resolve, true);
+    });
+    req.on('timeout', () => { req.destroy(); terminar(reject, new Error('timeout')); });
+    req.on('error',   err => terminar(reject, err));
+  });
 }
 
 // ── Verificar con 3 intentos, para medir % de éxito real ──────────────────────
