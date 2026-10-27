@@ -2,3 +2,5 @@ node_modules/
 .env
 *.log
 scripts/test_gmail.mjs
+logs/
+detener.flag
