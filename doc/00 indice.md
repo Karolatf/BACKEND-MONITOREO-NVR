@@ -18,5 +18,6 @@ Esta carpeta explica cómo funciona el servidor y cómo hacerle mantenimiento si
 12. [Pausar dispositivos (modo mantenimiento)](12-pausar-dispositivos.md)
 13. [Gráficas e Informes](13-graficas-e-informes.md)
 14. [Búsqueda global](14-busqueda-global.md)
+15. [Ambientes: producción y desarrollo](15-ambientes-produccion-y-desarrollo.md)
 
 **Si solo vas a hacer una cosa:** lo más común será agregar un NVR o cámara nueva → ve directo al documento 3.
