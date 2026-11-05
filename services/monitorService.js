@@ -63,7 +63,7 @@ function crearResumenNocturnoVacio() {
 }
 
 // ── Crear el estado inicial de un dispositivo ─────────────────────────────────
-function estadoInicial(extra = {}) {
+export function estadoInicial(extra = {}) {
   return {
     enCaida: false,
     numCaidas: 0,
@@ -354,7 +354,7 @@ function registrarCambioEstado(estado) {
 // recuperación (simétrico), calcula el estado visual de 3 niveles, y detecta
 // cambios de flapping. Devuelve qué pasó, para que el llamador decida cómo
 // notificarlo (o si hay que notificarlo).
-function procesarChequeo(estado, exitos) {
+export function procesarChequeo(estado, exitos) {
   const esFallo     = exitos <= 1; // 0 o 1 de 3 intentos exitosos → cuenta como fallo real
   const esDegradado = exitos === 2; // 2 de 3 → responde, pero con problemas
 
@@ -807,7 +807,14 @@ function construirFiltroHistorial({ desde, hasta, ip, tipo, tipoDispositivo, hor
   }
 
   if (tipo) { where += ' AND tipo = ?'; params.push(tipo); }
-  if (tipoDispositivo) { where += ' AND tipo_dispositivo = ?'; params.push(tipoDispositivo); }
+  // tipoDispositivo puede ser uno ("nvr") o varios separados por coma
+  // ("nvr,camara"): así el dashboard de NVRs muestra solo NVRs y cámaras, y las
+  // páginas de Access Points y Equipos de red solo lo suyo.
+  if (tipoDispositivo) {
+    const tipos = String(tipoDispositivo).split(',').map(x => x.trim()).filter(Boolean);
+    if (tipos.length === 1) { where += ' AND tipo_dispositivo = ?'; params.push(tipos[0]); }
+    else if (tipos.length > 1) { where += ` AND tipo_dispositivo IN (${tipos.map(() => '?').join(', ')})`; params.push(...tipos); }
+  }
 
   if (hora !== undefined && hora !== null && hora !== '') {
     where += ' AND HOUR(fecha) = ?';

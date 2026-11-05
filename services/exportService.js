@@ -81,7 +81,7 @@ if (!existsSync(RUTA_LOGO)) {
 
 const NOMBRE_HOSPITAL = 'Fundación Cardiovascular de Colombia — Hospital Internacional de Colombia';
 const TEXTO_TIPO = { caida: 'Caída', recuperacion: 'Recuperación' };
-const TEXTO_DISPOSITIVO = { nvr: 'NVR', camara: 'Cámara' };
+const TEXTO_DISPOSITIVO = { nvr: 'NVR', camara: 'Cámara', access_point: 'Access Point', equipo_red: 'Equipo de red' };
 
 // ═══════════════════════════════════════════════════════════════════════════
 // EXCEL: MAQUETACIÓN PROFESIONAL Y CONFIGURACIÓN DE IMPRESIÓN
@@ -363,7 +363,7 @@ function agregarHojaHistorial(libro, eventos, descripcionFiltros) {
       nombre:           ev.nombre,
       ip:               ev.ip,
       tipo_dispositivo: TEXTO_DISPOSITIVO[ev.tipo_dispositivo] || ev.tipo_dispositivo,
-      nvr_nombre:       ev.nvr_nombre || 'N/A',
+      nvr_nombre:       ev.nvr_nombre || ev.piso || 'N/A',
       tipo:             TEXTO_TIPO[ev.tipo] || ev.tipo,
     });
 
@@ -550,7 +550,7 @@ export function generarPDFHistorial(eventos, descripcionFiltros = 'Sin filtros a
         ev.nombre,
         ev.ip,
         TEXTO_DISPOSITIVO[ev.tipo_dispositivo] || ev.tipo_dispositivo,
-        ev.nvr_nombre || 'N/A',
+        ev.nvr_nombre || ev.piso || 'N/A',
         TEXTO_TIPO[ev.tipo] || ev.tipo,
       ];
 

@@ -9,6 +9,7 @@
 import * as servicio from '../services/dispositivosService.js';
 import { ErrorDispositivo } from '../services/dispositivosService.js';
 import { refrescarEstructura } from '../services/monitorService.js';
+import { refrescarRed } from '../services/redMonitorService.js';
 
 async function ejecutar(res, { exito = 200, refrescar = false } = {}, accion) {
   try {
@@ -16,7 +17,7 @@ async function ejecutar(res, { exito = 200, refrescar = false } = {}, accion) {
     // Se espera a que el monitor tome el cambio ANTES de responder: así, cuando la
     // pantalla recibe el "guardado", el dashboard ya lo refleja (son unos milisegundos).
     // refrescarEstructura nunca lanza error: si algo falla, lo registra y sigue.
-    if (refrescar) await refrescarEstructura();
+    if (refrescar) await Promise.all([refrescarEstructura(), refrescarRed()]);
     res.status(exito).json(cuerpo);
   } catch (err) {
     if (err instanceof ErrorDispositivo) {

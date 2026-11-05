@@ -79,6 +79,7 @@ Después, corre los archivos de la carpeta `db/` **en este orden** (copiar el co
 | 7 | `07_datos_iniciales.sql` | **app_user** | Carga las 4 zonas y los valores de configuración |
 | 8 | `08_datos_dispositivos.sql` | **app_user** | Carga los 40 NVRs y 1048 cámaras actuales |
 | 9 | `09_schema_preferencias.sql` | **app_user** | Crea `preferencias_usuario` (tema, idioma y notificaciones de cada usuario) |
+| 10 | `10_schema_equipos_red.sql` | **app_user** | Agrega a `access_points` el tipo de equipo (Access Point o Equipo de red) y el proveedor, y el tipo `equipo_red` al historial (ver doc 16) |
 
 Por último, crear el primer administrador (ver doc 5):
 

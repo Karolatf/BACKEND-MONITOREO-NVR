@@ -9,6 +9,7 @@ import {
   solicitarVerificacionInmediata
 } from '../services/monitorService.js';
 import { generarExcelHistorial, generarPDFHistorial } from '../services/exportService.js';
+import { getEstadoRed, verificarRedAhora } from '../services/redMonitorService.js';
 
 // ── GET /api/status ───────────────────────────────────────────────────────────
 // Además del estado de las zonas, devuelve `monitoreo` (fase y último chequeo
@@ -108,7 +109,8 @@ export async function exportarHistorial(req, res) {
     else                partesFiltro.push(`Fecha: ${desde || '...'} a ${hasta || '...'}`);
     if (ip)             partesFiltro.push(`IP/Nombre: ${ip}`);
     if (tipo)           partesFiltro.push(`Tipo: ${tipo === 'caida' ? 'Caída' : 'Recuperación'}`);
-    if (tipoDispositivo)partesFiltro.push(`Dispositivo: ${tipoDispositivo === 'nvr' ? 'NVR' : 'Cámara'}`);
+    const NOMBRE_TIPO = { nvr: 'NVR', camara: 'Cámara', access_point: 'Access Point', equipo_red: 'Equipo de red' };
+    if (tipoDispositivo) partesFiltro.push(`Dispositivo: ${String(tipoDispositivo).split(',').map(x => NOMBRE_TIPO[x] || x).join(' y ')}`);
     if (hora !== undefined && hora !== '') partesFiltro.push(`Hora: ${hora}:00`);
     const descripcionFiltros = partesFiltro.length > 0 ? partesFiltro.join(' · ') : 'Sin filtros aplicados';
 
@@ -129,4 +131,18 @@ export async function exportarHistorial(req, res) {
     console.error('Error al exportar historial:', err.message);
     res.status(500).json({ error: 'No se pudo generar el archivo de exportación.' });
   }
+}
+
+// ── GET /api/red ──────────────────────────────────────────────────────────────
+// Access Points y Equipos de red / Proveedores (monitoreados por ping), por
+// piso o ubicación. Cada página filtra la categoría que le corresponde. Lo puede
+// ver cualquier usuario con sesión, igual que el dashboard de NVRs.
+export async function getRed(req, res) {
+  res.json({ ...(getEstadoRed() || { pisos: [], ultimoChequeo: null }), monitoreo: getEstadoMonitoreo() });
+}
+
+// ── POST /api/red/verificar ───────────────────────────────────────────────────
+// Botón "Actualizar" de esas páginas: ping inmediato a todos sus equipos.
+export async function postVerificarRed(req, res) {
+  res.json(verificarRedAhora());
 }

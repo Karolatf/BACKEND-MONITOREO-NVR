@@ -194,7 +194,7 @@ export async function cargarZonasConDispositivos() {
 export async function cargarPisosConAccessPoints() {
   const pool = getPool();
   const [pisos] = await pool.query('SELECT id, nombre, orden FROM pisos ORDER BY orden, id');
-  const [aps]   = await pool.query('SELECT id, piso_id, nombre, ip, orden, activo FROM access_points ORDER BY orden, id');
+  const [aps]   = await pool.query('SELECT id, piso_id, categoria, nombre, ip, proveedor, orden, activo FROM access_points ORDER BY orden, id');
 
   const apsPorPiso = new Map();
   for (const a of aps) {
@@ -481,12 +481,28 @@ export async function eliminarPiso(id) {
 //  ACCESS POINTS
 // ═════════════════════════════════════════════════════════════════════════════
 
+// Categoría (Access Point o Equipo de red / Proveedor) y proveedor opcional
+const CATEGORIAS = ['access_point', 'equipo_red'];
+function categoriaValida(valor) {
+  if (!CATEGORIAS.includes(valor)) throw new ErrorDispositivo('El tipo de equipo no es válido.', 400);
+  return valor;
+}
+function proveedorOpcional(valor) {
+  if (valor === null || valor === undefined) return null;
+  const texto = String(valor).trim();
+  if (!texto) return null;
+  if (texto.length > 60) throw new ErrorDispositivo('El proveedor no puede tener más de 60 caracteres.', 400);
+  return texto;
+}
+
 export async function crearAccessPoint(datos, usuarioId) {
   datos = datosComoObjeto(datos);
   const pisoId = idPositivo(datos.piso_id, 'El piso');
   const nombre = textoObligatorio(datos.nombre, 'El nombre', 100);
   const ip     = ipValida(datos.ip);
   const activo = tiene(datos, 'activo') ? booleano(datos.activo, 'activo') : 1;
+  const categoria = tiene(datos, 'categoria') ? categoriaValida(datos.categoria) : 'access_point';
+  const proveedor = proveedorOpcional(datos.proveedor);
 
   const pool = getPool();
   const [piso] = await pool.query('SELECT id FROM pisos WHERE id = ?', [pisoId]);
@@ -499,8 +515,8 @@ export async function crearAccessPoint(datos, usuarioId) {
 
   try {
     const [r] = await pool.query(
-      'INSERT INTO access_points (piso_id, nombre, ip, orden, activo, actualizado_por) VALUES (?, ?, ?, ?, ?, ?)',
-      [pisoId, nombre, ip, orden, activo, usuarioId ?? null]
+      'INSERT INTO access_points (piso_id, categoria, nombre, ip, proveedor, orden, activo, actualizado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [pisoId, categoria, nombre, ip, proveedor, orden, activo, usuarioId ?? null]
     );
     return formatear(await buscarPorId('access_points', r.insertId, 'El Access Point'));
   } catch (err) {
@@ -518,6 +534,8 @@ export async function actualizarAccessPoint(id, datos, usuarioId) {
   if (tiene(datos, 'nombre')) cambios.nombre = textoObligatorio(datos.nombre, 'El nombre', 100);
   if (tiene(datos, 'activo')) cambios.activo = booleano(datos.activo, 'activo');
   if (tiene(datos, 'orden'))  cambios.orden  = enteroNoNegativo(datos.orden, 'El orden');
+  if (tiene(datos, 'categoria')) cambios.categoria = categoriaValida(datos.categoria);
+  if (tiene(datos, 'proveedor')) cambios.proveedor = proveedorOpcional(datos.proveedor);
 
   if (tiene(datos, 'ip')) {
     const ip = ipValida(datos.ip);

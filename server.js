@@ -11,6 +11,7 @@ import {
   inicializarEstados, sincronizarEstadosDesdeDB, prepararEstadoInicial,
   iniciarMonitoreo, marcarMonitoreoDesactivado, getUltimoEstado, getEstadoMonitoreo
 } from './services/monitorService.js';
+import { inicializarRed, iniciarMonitoreoRed, getEstadoRed } from './services/redMonitorService.js';
 import apiRoutes                                                  from './routes/api.routes.js';
 import authRoutes                                                 from './routes/auth.routes.js';
 import usuariosRoutes                                             from './routes/usuarios.routes.js';
@@ -87,6 +88,8 @@ io.on('connection', socket => {
   const estado = getUltimoEstado();
   if (estado) socket.emit('estado', estado);
   socket.emit('monitoreo', getEstadoMonitoreo());
+  const red = getEstadoRed();
+  if (red) socket.emit('estadoRed', red);
 });
 
 setIO(io);
@@ -120,6 +123,7 @@ async function iniciar() {
     await inicializarEstados();        // Lee los dispositivos de la base de datos
     await sincronizarEstadosDesdeDB(); // Lo que seguía caído antes de reiniciar, sigue caído
     prepararEstadoInicial();           // El dashboard ya tiene qué mostrar antes del primer chequeo
+    await inicializarRed();            // Access Points y Equipos de red: lo caído sigue caído
 
     await escucharHTTP();
     console.log(`Servidor corriendo en http://localhost:${PORT}`);
@@ -147,6 +151,7 @@ async function iniciar() {
   }
 
   iniciarMonitoreo(INTERVALO);
+  iniciarMonitoreoRed(INTERVALO);   // Access Points y Equipos de red (ping), en su propio ciclo
   console.log(`Monitoreo iniciado en segundo plano (un chequeo cada ${INTERVALO / 1000} s).`);
 }
 

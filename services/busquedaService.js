@@ -10,6 +10,7 @@
 //   4. Nombre que empieza así
 //   5. Nombre o IP que lo contiene en cualquier parte
 // A igual relevancia: NVR, luego cámara, luego Access Point, y por nombre.
+import { getEstadoRed } from './redMonitorService.js';
 import { getPool }         from '../db/conexion.js';
 import { getUltimoEstado } from './monitorService.js';
 
@@ -27,8 +28,11 @@ const escaparLike = texto => texto.replace(/[\\%_]/g, c => `\\${c}`);
 // Estado actual de NVRs y cámaras según el último chequeo del monitor
 function mapaDeEstados() {
   const estado = getUltimoEstado();
-  const nvrs = new Map(), camaras = new Map();
-  if (!estado) return { nvrs, camaras };
+  const nvrs = new Map(), camaras = new Map(), red = new Map();
+  for (const piso of getEstadoRed()?.pisos || []) {
+    for (const eq of piso.equipos) red.set(eq.id, eq.estadoVisual);
+  }
+  if (!estado) return { nvrs, camaras, red };
   for (const lista of Object.values(estado)) {
     if (!Array.isArray(lista)) continue;
     for (const nvr of lista) {
@@ -36,7 +40,7 @@ function mapaDeEstados() {
       for (const cam of nvr.camaras || []) camaras.set(cam.id, cam.estadoVisual);
     }
   }
-  return { nvrs, camaras };
+  return { nvrs, camaras, red };
 }
 
 function relevancia(texto, { nombre, ip }) {
@@ -50,7 +54,7 @@ function relevancia(texto, { nombre, ip }) {
   return 4;
 }
 
-const ORDEN_TIPO = { nvr: 0, camara: 1, access_point: 2 };
+const ORDEN_TIPO = { nvr: 0, camara: 1, access_point: 2, equipo_red: 3 };
 
 export async function buscarDispositivos(consulta) {
   const texto = String(consulta ?? '').trim();
@@ -73,7 +77,7 @@ export async function buscarDispositivos(consulta) {
        WHERE c.nombre LIKE ? OR c.ip LIKE ?
        LIMIT ${POR_TIPO}`, [patron, patron]),
     pool.query(`
-      SELECT a.id, a.nombre, a.ip, a.activo, p.nombre AS piso
+      SELECT a.id, a.nombre, a.ip, a.activo, a.categoria, p.nombre AS piso
         FROM access_points a JOIN pisos p ON p.id = a.piso_id
        WHERE a.nombre LIKE ? OR a.ip LIKE ?
        LIMIT ${POR_TIPO}`, [patron, patron])
@@ -83,7 +87,6 @@ export async function buscarDispositivos(consulta) {
 
   // estado: normal | degradado | caido | sin_verificar  (lo que muestra el dashboard)
   //         en_pausa        → no se monitorea, no aparece en el dashboard
-  //         no_monitoreado  → Access Points (todavía no se monitorean)
   const resultados = [
     ...nvrs.map(n => ({
       tipo: 'nvr', id: n.id, nombre: n.nombre, ip: n.ip,
@@ -97,8 +100,8 @@ export async function buscarDispositivos(consulta) {
       estado: (!c.activo || !c.nvr_activo) ? 'en_pausa' : (estados.camaras.get(c.id) || 'sin_verificar')
     })),
     ...aps.map(a => ({
-      tipo: 'access_point', id: a.id, nombre: a.nombre, ip: a.ip, piso: a.piso,
-      estado: !a.activo ? 'en_pausa' : 'no_monitoreado'
+      tipo: a.categoria || 'access_point', id: a.id, nombre: a.nombre, ip: a.ip, piso: a.piso,
+      estado: !a.activo ? 'en_pausa' : (estados.red.get(a.id) || 'sin_verificar')
     }))
   ];
 

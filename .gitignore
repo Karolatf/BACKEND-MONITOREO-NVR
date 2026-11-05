@@ -3,4 +3,4 @@ node_modules/
 *.log
 scripts/test_gmail.mjs
 logs/
-detener.flag
+detener.flag.DS_Store
