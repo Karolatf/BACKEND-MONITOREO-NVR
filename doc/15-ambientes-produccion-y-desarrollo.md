@@ -47,10 +47,12 @@ Cuando se configure el dominio (`monitoreocctv.hic.local`), esa será la direcci
 5. **Reiniciar el servidor del PC**, en `cmd` (Símbolo del sistema):
    ```
    taskkill /F /IM node.exe
-   wscript "C:\PROYECTO MONITOREO NVR\BACKEND\iniciar-servidor-oculto.vbs"
+   ```
+   El servidor se vuelve a levantar solo a los 10 segundos, ya con el código nuevo (ver doc 9). Para confirmarlo:
+   ```
    netstat -ano | findstr :3000
    ```
-   El último comando debe mostrar `LISTENING`.
+   Debe mostrar `LISTENING`.
 6. **Verificar** abriendo el dashboard y recargando con **Ctrl + Shift + R**.
 
 Si el cambio es solo del FRONTEND (HTML, CSS o JavaScript de `public/`), basta con el `git pull` y recargar el navegador; no hace falta reiniciar el servidor.
