@@ -1,7 +1,10 @@
 -- [Paso 8 de 8] Ejecutar como app_user (conexion nvr_monitor en Workbench)
--- Carga los NVRs y cámaras con sus NOMBRES REALES, ya sin cámaras duplicadas ni
--- obsoletas (regenerado desde la base en vivo tras la limpieza de la migración 11).
--- Si se corre dos veces, MySQL responde "Duplicate entry": es la protección normal.
+-- Carga los 40 NVRs y sus camaras con NOMBRES REALES, ya consolidado:
+--   * sin camaras duplicadas ni fantasmas (incorpora migraciones 11 y 12)
+--   * con las camaras que faltaban por registrar (incorpora migracion 13)
+--   * nombres refrescados desde el inventario fisico de los NVR
+-- Total: 40 NVRs, 1012 camaras. Este archivo es para INSTALAR DESDE CERO.
+-- Si se corre dos veces, MySQL responde "Duplicate entry": es la proteccion normal.
 
 USE nvr_monitor;
 SET NAMES utf8mb4;
@@ -17,20 +20,20 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'PTZ Plazoleta Alfa 15', '172.30.162.141', 2),
   (@nvr_id, 'PTZ Tramo tres externa', '172.30.162.132', 3),
   (@nvr_id, 'PTZ Plazoleta CSH', '172.30.162.133', 4),
-  (@nvr_id, 'Parte alta PTAR', '172.30.162.143', 5),
+  (@nvr_id, 'parte alta PTAR', '172.30.162.143', 5),
   (@nvr_id, 'Externa lobby', '172.30.162.134', 6),
   (@nvr_id, 'Externa Urgencias', '172.30.162.130', 7),
   (@nvr_id, 'IPCamera 08', '172.30.162.232', 8),
   (@nvr_id, 'Tunel PTAR', '172.30.162.129', 9),
-  (@nvr_id, 'D 10 Ascensor 3 inter', '172.30.163.164', 10),
+  (@nvr_id, 'Ascensor 3 inter', '172.30.163.164', 10),
   (@nvr_id, 'Front Admisiones S3', '172.30.162.69', 11),
   (@nvr_id, 'Oratorio-Admisiones- Sotano 3', '172.30.162.68', 12),
   (@nvr_id, 'Salida morgue S3', '172.30.162.14', 13),
   (@nvr_id, 'Alfa 16', '172.30.162.165', 14),
   (@nvr_id, 'Pasillo Morgue S3', '172.30.162.6', 15),
   (@nvr_id, 'Zona descargue bodega S3', '172.30.162.13', 16),
-  (@nvr_id, 'Zona descargue S3', '172.30.163.93', 17),
-  (@nvr_id, 'Entrada bodega s3', '172.30.162.174', 18),
+  (@nvr_id, 'zona descargue S3', '172.30.163.93', 17),
+  (@nvr_id, 'Entrada bodega S3', '172.30.162.174', 18),
   (@nvr_id, 'Vestier-Logistica S3', '172.30.163.98', 19),
   (@nvr_id, 'Recepcion Logistica S3', '172.30.163.100', 20),
   (@nvr_id, 'Salon bodega S3', '172.30.162.31', 21),
@@ -41,7 +44,7 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Bodega Ropa-Logistica S3', '172.30.163.88', 26),
   (@nvr_id, 'Bodega Ropa2-Logistica S3', '172.30.163.94', 27),
   (@nvr_id, 'Logistica S3', '172.30.163.95', 28),
-  (@nvr_id, 'Tunel parqueadero', '172.30.163.170', 29),
+  (@nvr_id, 'tunel parqueadero', '172.30.163.170', 29),
   (@nvr_id, 'Urgencias', '172.30.163.174', 30),
   (@nvr_id, 'Lobby', '172.30.163.175', 31),
   (@nvr_id, 'Salida Planta PTAR', '172.30.162.121', 32);
@@ -50,9 +53,9 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
 INSERT INTO nvrs (zona_id, nombre, ip, orden) VALUES (@zona_id, 'NVR Física 2', '172.30.162.249', 2);
 SET @nvr_id = LAST_INSERT_ID();
 INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
-  (@nvr_id, 'Recepcion patologia s3', '172.30.163.104', 1),
-  (@nvr_id, 'Robot calypso s3', '172.30.162.30', 2),
-  (@nvr_id, 'Entrada robot calypso s3', '172.30.162.74', 3),
+  (@nvr_id, 'Recepcion patologia S3', '172.30.163.104', 1),
+  (@nvr_id, 'Robot calypso S3', '172.30.162.30', 2),
+  (@nvr_id, 'Entrada robot calypso S3', '172.30.162.74', 3),
   (@nvr_id, 'Farmacia offimedicas S3', '172.30.162.80', 4),
   (@nvr_id, 'Farmacia offimedicas 1 S3', '172.30.162.79', 5),
   (@nvr_id, 'Desechos hospitalarios S3', '172.30.162.11', 6),
@@ -67,8 +70,8 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Comedor 5 Hornos Sotano 3', '172.30.162.117', 15),
   (@nvr_id, 'Cortafuego sur occ S2', '172.30.162.181', 16),
   (@nvr_id, 'Ingenieria hospitalaria S2', '172.30.162.23', 17),
-  (@nvr_id, 'Taller ing hospitalaria s2', '172.30.162.21', 18),
-  (@nvr_id, 'Salon taller s2', '172.30.162.22', 19),
+  (@nvr_id, 'Taller ing hospitalaria S2', '172.30.162.21', 18),
+  (@nvr_id, 'Salon taller S2', '172.30.162.22', 19),
   (@nvr_id, 'Bodega clinica Sotano 2', '172.30.162.3', 20),
   (@nvr_id, 'Oficina bodega S2', '172.30.163.26', 21),
   (@nvr_id, 'Bodega Sótano 2', '172.30.163.25', 22),
@@ -88,16 +91,16 @@ INSERT INTO nvrs (zona_id, nombre, ip, orden) VALUES (@zona_id, 'NVR Física 3',
 SET @nvr_id = LAST_INSERT_ID();
 INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'IPC', '172.30.162.8', 1),
-  (@nvr_id, 'Pasillo Pegasus s2', '172.30.162.26', 2),
+  (@nvr_id, 'Pasillo Pegasus S2', '172.30.162.26', 2),
   (@nvr_id, 'Pegasus robot S2', '172.30.162.73', 3),
-  (@nvr_id, 'Estantes farmacia s2', '172.30.163.126', 4),
+  (@nvr_id, 'Estantes farmacia S2', '172.30.163.126', 4),
   (@nvr_id, 'Estantes 2 farm S2', '172.30.162.27', 5),
   (@nvr_id, 'OF Jefe Farmacia S2', '172.30.162.20', 6),
   (@nvr_id, 'Gases S2', '172.30.162.177', 7),
   (@nvr_id, 'Roperia Sotano 2', '172.30.162.76', 8),
   (@nvr_id, 'Pasillo Central de Monitoreo', '172.30.162.189', 9),
   (@nvr_id, 'Auditorias S2', '172.30.163.206', 10),
-  (@nvr_id, 'Central de Monitoreo Sotano 2', '172.30.163.207', 11),
+  (@nvr_id, 'Central de monitoreo S2', '172.30.163.207', 11),
   (@nvr_id, 'Oficina Sistemas S2', '172.30.163.103', 12),
   (@nvr_id, 'Bodega Sistemas S2', '172.30.163.101', 13),
   (@nvr_id, 'Alfa 17 S1', '172.30.162.156', 14),
@@ -112,7 +115,7 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Front Laboratorio S1', '172.30.163.127', 23),
   (@nvr_id, 'Entrada dialisis S1', '172.30.162.155', 24),
   (@nvr_id, 'Cortafuego oncologia S1', '172.30.162.154', 25),
-  (@nvr_id, 'Front oncologia s1', '172.30.163.57', 26),
+  (@nvr_id, 'Front oncologia S1', '172.30.163.57', 26),
   (@nvr_id, 'Sala espera onco S1', '172.30.162.184', 27),
   (@nvr_id, 'Sala VIP Charala S1', '172.30.162.108', 28),
   (@nvr_id, 'Pasillo ba#os Onco S1', '172.30.163.28', 29),
@@ -124,13 +127,13 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
 INSERT INTO nvrs (zona_id, nombre, ip, orden) VALUES (@zona_id, 'NVR Física 4', '172.30.162.251', 4);
 SET @nvr_id = LAST_INSERT_ID();
 INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
-  (@nvr_id, 'Entrada sur consul exte s1', '172.30.162.206', 1),
+  (@nvr_id, 'Entrada sur consul exte S1', '172.30.162.206', 1),
   (@nvr_id, 'Pasillo messer S1', '172.30.162.193', 2),
   (@nvr_id, 'Gama Camara', '172.30.162.151', 3),
-  (@nvr_id, 'Pet/ct S1', '172.30.162.207', 4),
+  (@nvr_id, 'PET/CT S1', '172.30.162.207', 4),
   (@nvr_id, 'Entrada sur pet/ct S1', '172.30.162.195', 5),
   (@nvr_id, 'Sala de Espera RT S1', '172.30.163.38', 6),
-  (@nvr_id, 'Sala VIP Pinchote s1', '172.30.163.35', 7),
+  (@nvr_id, 'Sala VIP Pinchote S1', '172.30.163.35', 7),
   (@nvr_id, 'REC Bunker', '172.30.162.150', 8),
   (@nvr_id, 'Sala juntas RT S1', '172.30.163.39', 9),
   (@nvr_id, 'Vestier Radioterapia S1', '172.30.163.40', 10),
@@ -150,7 +153,7 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Pasillo Reanimacion', '172.30.162.42', 24),
   (@nvr_id, 'Tomografo P1', '172.30.162.178', 25),
   (@nvr_id, 'Pasillo farmacia piso 1', '172.30.162.15', 26),
-  (@nvr_id, 'Pasillo 1 sala 2', '172.30.162.49', 27),
+  (@nvr_id, 'pasillo 1 sala 2', '172.30.162.49', 27),
   (@nvr_id, 'PAS 2 Sala 2', '172.30.162.179', 28),
   (@nvr_id, 'Estacion sala 2', '172.30.162.48', 29),
   (@nvr_id, 'Pasillo costado Sur', '172.30.162.53', 30),
@@ -171,12 +174,12 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Ascensores 1 y 2 S2', '172.30.162.28', 8),
   (@nvr_id, 'Cajero P1', '172.30.162.183', 9),
   (@nvr_id, 'Ascensores 1 y 2 P2', '172.30.162.62', 10),
-  (@nvr_id, 'Ascensores 1 y 2 p3', '172.30.162.166', 11),
+  (@nvr_id, 'Ascensores 1 y 2 P3', '172.30.162.166', 11),
   (@nvr_id, 'Asce EX P 5', '172.30.162.70', 12),
   (@nvr_id, 'Asce EX P 5', '172.30.162.158', 13),
   (@nvr_id, 'Ascensores 1 y 2 P6', '172.30.166.10', 14),
-  (@nvr_id, 'Ascensores 1 y 2 p7', '172.30.162.214', 15),
-  (@nvr_id, 'Ascensores 1 y 2 p8', '172.30.162.89', 16),
+  (@nvr_id, 'Ascensores 1 y 2 P7', '172.30.162.214', 15),
+  (@nvr_id, 'Ascensores 1 y 2 P8', '172.30.162.89', 16),
   (@nvr_id, 'Ascen ext P9', '172.30.162.173', 17),
   (@nvr_id, 'Ascensores 11 y 12 S3', '172.30.162.29', 18),
   (@nvr_id, 'Ascen INT S2', '172.30.162.191', 19),
@@ -205,7 +208,7 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Ascensores 14 y 15 P4 VIP', '172.30.163.56', 5),
   (@nvr_id, 'ASCE3 Y 4 S1', '172.30.162.153', 6),
   (@nvr_id, 'Sala Espera From-P4 VIP', '172.30.163.68', 7),
-  (@nvr_id, 'Front VIP p4', '172.30.163.72', 8),
+  (@nvr_id, 'Front VIP P4', '172.30.163.72', 8),
   (@nvr_id, 'Laboratorio Patología S3', '172.30.162.9', 9),
   (@nvr_id, 'Ascensor 4', '172.30.162.236', 10),
   (@nvr_id, 'Ascensor 11 Interno', '172.30.162.233', 11),
@@ -288,59 +291,59 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'PAS SUR P5', '172.30.162.204', 14),
   (@nvr_id, 'Front oriental P5', '172.30.162.172', 15),
   (@nvr_id, 'EST S OCC P5', '172.30.162.162', 16),
-  (@nvr_id, 'Vestier occ p5', '172.30.163.33', 17),
+  (@nvr_id, 'Vestier occ P5', '172.30.163.33', 17),
   (@nvr_id, 'Pasillo Occidental P5', '172.30.162.161', 18),
   (@nvr_id, 'Sala de espera Piso 5', '172.30.162.157', 19),
-  (@nvr_id, 'Pasillo NOR Oriente P6', '172.30.166.11', 20),
-  (@nvr_id, 'Front sur oriente p6', '172.30.166.12', 21),
-  (@nvr_id, 'Staff medico p6', '172.30.162.221', 22),
-  (@nvr_id, 'Pasillo sur occ p6', '172.30.162.222', 23),
-  (@nvr_id, 'Front sur occ p6', '172.30.162.223', 24),
+  (@nvr_id, 'Pasillo Nor Oriente P6', '172.30.166.11', 20),
+  (@nvr_id, 'Front sur oriente P6', '172.30.166.12', 21),
+  (@nvr_id, 'Staff medico P6', '172.30.162.221', 22),
+  (@nvr_id, 'Pasillo sur occ P6', '172.30.162.222', 23),
+  (@nvr_id, 'Front sur occ P6', '172.30.162.223', 24),
   (@nvr_id, 'Vestier Piso 6', '172.30.163.24', 25),
   (@nvr_id, 'P Norocc P6', '172.30.162.225', 26),
-  (@nvr_id, 'Sala espera p6', '172.30.162.226', 27),
-  (@nvr_id, 'P nororient p7', '172.30.162.217', 28),
-  (@nvr_id, 'Front sur oriente p7', '172.30.162.210', 29),
+  (@nvr_id, 'Sala espera P6', '172.30.162.226', 27),
+  (@nvr_id, 'p nororient P7', '172.30.162.217', 28),
+  (@nvr_id, 'Front sur oriente P7', '172.30.162.210', 29),
   (@nvr_id, 'Pasillo sur oriente P7', '172.30.162.211', 30),
-  (@nvr_id, 'Staff medicos p7', '172.30.162.218', 31),
-  (@nvr_id, 'Staff medicos p7', '172.30.162.100', 32);
+  (@nvr_id, 'Staff medicos P7', '172.30.162.218', 31),
+  (@nvr_id, 'Staff medicos P7', '172.30.162.100', 32);
 
 -- NVR Física 9 (32 cámaras)
 INSERT INTO nvrs (zona_id, nombre, ip, orden) VALUES (@zona_id, 'NVR Física 9', '172.30.162.239', 9);
 SET @nvr_id = LAST_INSERT_ID();
 INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
-  (@nvr_id, '5D08C26PAG779C8', '172.30.162.215', 1),
-  (@nvr_id, '5D08C26PAGAAEDC', '172.30.162.216', 2),
-  (@nvr_id, '5D08C26PAG2EF34', '172.30.162.213', 3),
-  (@nvr_id, '5D08C26PAG0867E', '172.30.162.212', 4),
-  (@nvr_id, '6B036F1PBZ0CE164', '172.30.162.92', 5),
-  (@nvr_id, '5K0811CPAG9E88F', '172.30.162.94', 6),
-  (@nvr_id, '6B036F0PAGA147E4', '172.30.162.96', 7),
-  (@nvr_id, '6L01A11PAG5418B1-S5', '172.30.162.104', 8),
-  (@nvr_id, '6B036F1PBZD10FB4', '172.30.162.86', 9),
-  (@nvr_id, '3H06E83PAG00019', '172.30.162.97', 10),
-  (@nvr_id, '6L01A11PAG97AD41-S5', '172.30.162.105', 11),
-  (@nvr_id, '6L01A11PAG15F081-S5', '172.30.162.101', 12),
-  (@nvr_id, '6L01A11PAGEF2DC1-S5', '172.30.162.102', 13),
-  (@nvr_id, '6B036F1PBZ3E5414', '172.30.162.88', 14),
-  (@nvr_id, '1D0278CPAF00070N', '172.30.162.163', 15),
-  (@nvr_id, '1D0278CPAF00111N', '172.30.162.171', 16),
-  (@nvr_id, 'AJ00083PAGB9ECA1-A-IL', '172.30.163.86', 17),
-  (@nvr_id, 'AE03D3CPAG68BFF1-S5', '172.30.162.160', 18),
-  (@nvr_id, '1D0278CPAF00636N', '172.30.162.170', 19),
-  (@nvr_id, '6L01A11PAG564A51-S5', '172.30.165.106', 20),
-  (@nvr_id, '6L01A11PAG144D41-S5', '172.30.165.105', 21),
-  (@nvr_id, '3H06E83PAG00038', '172.30.165.102', 22),
-  (@nvr_id, '3H06E83PAG00002', '172.30.165.101', 23),
-  (@nvr_id, '3H06E83PAG00081', '172.30.165.107', 24),
-  (@nvr_id, '3H06E83PAG00054', '172.30.165.104', 25),
-  (@nvr_id, '3H06E83PAG00087', '172.30.165.100', 26),
-  (@nvr_id, '3H06E83PAG00056', '172.30.165.103', 27),
-  (@nvr_id, 'AD0DC64PAGAF8261-S5', '172.30.162.138', 28),
-  (@nvr_id, '8B003D8PAGCC0931-S5', '172.30.163.9', 29),
-  (@nvr_id, '8B003D8PAGA8EA41-S5', '172.30.163.8', 30),
-  (@nvr_id, 'AD0DC64PAGEE1801-S5', '172.30.162.136', 31),
-  (@nvr_id, 'AD0DC64PAGF8C9A1-S5', '172.30.162.135', 32);
+  (@nvr_id, 'Front sur occ P7', '172.30.162.215', 1),
+  (@nvr_id, 'Centro occide P7', '172.30.162.216', 2),
+  (@nvr_id, 'P Norcci P7', '172.30.162.213', 3),
+  (@nvr_id, 'Sala espera P7', '172.30.162.212', 4),
+  (@nvr_id, 'pasillo nororiente P8', '172.30.162.92', 5),
+  (@nvr_id, 'Ascensores 11 y 12 P7', '172.30.162.94', 6),
+  (@nvr_id, 'Estacion Oriental P8', '172.30.162.96', 7),
+  (@nvr_id, 'pasillo sur oriente P8', '172.30.162.104', 8),
+  (@nvr_id, 'Staff P8', '172.30.162.86', 9),
+  (@nvr_id, 'Star Medico P8', '172.30.162.97', 10),
+  (@nvr_id, 'Sur occIdente P8', '172.30.162.105', 11),
+  (@nvr_id, 'Estaci Occ hematologia P8', '172.30.162.101', 12),
+  (@nvr_id, 'Pasillo nor occ P8', '172.30.162.102', 13),
+  (@nvr_id, 'Sala de espera P8', '172.30.162.88', 14),
+  (@nvr_id, 'Pasillo piso 9', '172.30.162.163', 15),
+  (@nvr_id, 'Pasillo From-P9', '172.30.162.171', 16),
+  (@nvr_id, 'Pasillo Front P9', '172.30.163.86', 17),
+  (@nvr_id, 'Nor occidente P9', '172.30.162.160', 18),
+  (@nvr_id, 'Sala Juegos-P9', '172.30.162.170', 19),
+  (@nvr_id, 'Pasillo TMO P9', '172.30.165.106', 20),
+  (@nvr_id, 'Sur occi TMO P9', '172.30.165.105', 21),
+  (@nvr_id, 'Front TMO P9', '172.30.165.102', 22),
+  (@nvr_id, 'Front TMO P9', '172.30.165.101', 23),
+  (@nvr_id, 'Vestier TMO P9', '172.30.165.107', 24),
+  (@nvr_id, 'Lavamanos TMO P9', '172.30.165.104', 25),
+  (@nvr_id, 'Nevera TMO P9', '172.30.165.100', 26),
+  (@nvr_id, 'Insumos TMO P9', '172.30.165.103', 27),
+  (@nvr_id, 'Entrada Alfa 14 t 3 P2', '172.30.162.138', 28),
+  (@nvr_id, 'Entrada carpinteria t3 P2', '172.30.163.9', 29),
+  (@nvr_id, 'Salon 1 carpintera t3 P2', '172.30.163.8', 30),
+  (@nvr_id, 'Salon 2 carpinteria t3 P2', '172.30.162.136', 31),
+  (@nvr_id, 'Bodega 1 carpinteria t3 P2', '172.30.162.135', 32);
 
 -- NVR Física 10 (32 cámaras)
 INSERT INTO nvrs (zona_id, nombre, ip, orden) VALUES (@zona_id, 'NVR Física 10', '172.30.162.245', 10);
@@ -361,7 +364,7 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Vestier2 Neurologia P2', '172.30.163.183', 13),
   (@nvr_id, 'Entrada Piso 2 Administrativo', '172.30.163.128', 14),
   (@nvr_id, 'Pasillo InstitutoNeurologico P2', '172.30.163.178', 15),
-  (@nvr_id, 'Front VIP p4', '172.30.163.72', 16),
+  (@nvr_id, 'Front VIP P4', '172.30.163.72', 16),
   (@nvr_id, 'Cafeteria Lobby Piso 1', '172.30.162.91', 17),
   (@nvr_id, 'Pasillo Central Neumologia', '172.30.163.177', 18),
   (@nvr_id, 'Ascensor 3 y 4 P2', '172.30.163.181', 19),
@@ -403,15 +406,15 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
 INSERT INTO nvrs (zona_id, nombre, ip, orden) VALUES (@zona_id, 'NVR Física 12', '172.30.163.251', 12);
 SET @nvr_id = LAST_INSERT_ID();
 INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
-  (@nvr_id, 'Pasillo 1 UCI 1', '172.30.163.154', 1),
-  (@nvr_id, 'Pasillo 2 UCI 1', '172.30.163.148', 2),
+  (@nvr_id, 'pasillo 1 UCI 1', '172.30.163.154', 1),
+  (@nvr_id, 'pasillo 2 UCI 1', '172.30.163.148', 2),
   (@nvr_id, 'UCI', '172.30.163.146', 3),
-  (@nvr_id, 'Pasillo 2 UCI 2', '172.30.163.156', 4),
-  (@nvr_id, 'Pasillo 1 UCI 2', '172.30.163.147', 5),
+  (@nvr_id, 'pasillo 2 UCI 2', '172.30.163.156', 4),
+  (@nvr_id, 'pasillo 1 UCI 2', '172.30.163.147', 5),
   (@nvr_id, 'UCI', '172.30.163.145', 6),
-  (@nvr_id, 'Ingreso ucis 3 y 4 p3', '172.30.163.157', 7),
+  (@nvr_id, 'ingreso UCIS 3 y 4 P3', '172.30.163.157', 7),
   (@nvr_id, 'UCI', '172.30.163.151', 8),
-  (@nvr_id, 'Pasillo 1 UCI 3', '172.30.163.149', 9),
+  (@nvr_id, 'pasillo 1 UCI 3', '172.30.163.149', 9),
   (@nvr_id, 'UCI', '172.30.163.153', 10),
   (@nvr_id, 'UCI', '172.30.163.152', 11),
   (@nvr_id, 'UCI', '172.30.163.158', 12),
@@ -421,16 +424,17 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Vienes Devolutivos-Logistica S3', '172.30.163.91', 16),
   (@nvr_id, 'Cafetin B de Sangre Sotano S1', '172.30.162.168', 17),
   (@nvr_id, 'Pasillo Interno TMO Nuevo P9', '172.30.163.195', 18),
-  (@nvr_id, 'Pasillo Interno TMO Nuevo P9', '172.30.163.196', 19);
+  (@nvr_id, 'Pasillo Interno TMO Nuevo P9', '172.30.163.196', 19),
+  (@nvr_id, '20 Pasillo 2 bodega S3', '172.30.162.33', 20);
 
 -- NVR Física 13 (16 cámaras)
 INSERT INTO nvrs (zona_id, nombre, ip, orden) VALUES (@zona_id, 'NVR Física 13', '172.30.163.252', 13);
 SET @nvr_id = LAST_INSERT_ID();
 INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Banco de Sangre S1', '172.30.162.196', 1),
-  (@nvr_id, 'La boutique 1', '172.30.163.52', 2),
-  (@nvr_id, 'La boutique 2', '172.30.163.53', 3),
-  (@nvr_id, 'La boutique 3', '172.30.163.54', 4),
+  (@nvr_id, 'la boutique 1', '172.30.163.52', 2),
+  (@nvr_id, 'la boutique 2', '172.30.163.53', 3),
+  (@nvr_id, 'la boutique 3', '172.30.163.54', 4),
   (@nvr_id, 'Restaurante Lobby Piso 1', '172.30.162.85', 5),
   (@nvr_id, 'Comedor Lobby Piso 1', '172.30.162.90', 6),
   (@nvr_id, 'Cafeteria Lobby Piso 1', '172.30.162.91', 7),
@@ -438,7 +442,7 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Bodega Restaurante Piso 1', '172.30.162.82', 9),
   (@nvr_id, 'Neveras 1 Cocina Piso 1', '172.30.162.83', 10),
   (@nvr_id, 'Neveras 2 Cocina Piso 1', '172.30.162.84', 11),
-  (@nvr_id, 'Maletero Experiencia del P . p1', '172.30.163.43', 12),
+  (@nvr_id, 'Maletero Experiencia del P . P1', '172.30.163.43', 12),
   (@nvr_id, 'IPC', '172.30.162.72', 13),
   (@nvr_id, 'IPC', '172.30.162.71', 14),
   (@nvr_id, 'Cafetria VIP Piso 4', '172.30.162.111', 15),
@@ -567,7 +571,7 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Urologia Piso 2', '172.30.166.63', 19),
   (@nvr_id, 'Urología', '172.30.166.64', 20),
   (@nvr_id, 'Sala de Recuperación Gastro S1', '172.30.166.58', 21),
-  (@nvr_id, 'Lavado de equipos Gastro S1', '172.30.166.60', 22),
+  (@nvr_id, 'lavado de equipos Gastro S1', '172.30.166.60', 22),
   (@nvr_id, 'Desinfecció equipo GastroS1', '172.30.166.56', 23),
   (@nvr_id, 'Sala Endoscopia S1', '172.30.166.57', 24),
   (@nvr_id, 'Sala Endoscopia S1', '172.30.166.59', 25),
@@ -1006,7 +1010,8 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Lavamanos sala 9 y 10', '172.30.166.188', 5),
   (@nvr_id, 'Lavamanos- sala 5 y 6', '172.30.166.190', 6),
   (@nvr_id, 'Lavamanos-sala 17 y 18', '172.30.166.191', 7),
-  (@nvr_id, 'Lavamanos - sala 12', '172.30.166.192', 8);
+  (@nvr_id, 'Lavamanos - sala 12', '172.30.166.192', 8),
+  (@nvr_id, 'Oficina laboratorio', '172.30.163.96', 9);
 
 -- ═══════════════ CX (5 NVRs) ═══════════════
 SET @zona_id = (SELECT id FROM zonas WHERE clave = 'cx');
@@ -1040,7 +1045,7 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Sala de Cirugia 16', '172.30.166.26', 7),
   (@nvr_id, 'Sala de Cirugia 17', '172.30.166.25', 8),
   (@nvr_id, 'Sala de Cirugia 18', '172.30.166.24', 9),
-  (@nvr_id, 'Preanestesia hospitalizado', '172.30.164.4', 10);
+  (@nvr_id, 'preanestesia hospitalizado', '172.30.164.4', 10);
 
 -- NVR CX 3 (31 cámaras)
 INSERT INTO nvrs (zona_id, nombre, ip, orden) VALUES (@zona_id, 'NVR CX 3', '172.30.166.248', 3);
@@ -1063,7 +1068,7 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Post Anestesia 19', '172.30.166.115', 15),
   (@nvr_id, 'Post Anestesia 20', '172.30.166.116', 16),
   (@nvr_id, 'Post Anestesia 21', '172.30.166.109', 17),
-  (@nvr_id, 'Hab 801', '172.30.166.108', 18),
+  (@nvr_id, 'Post Anestesia 22', '172.30.166.108', 18),
   (@nvr_id, 'Post Anestesia 23', '172.30.166.107', 19),
   (@nvr_id, 'Post Anestesia 24', '172.30.166.110', 20),
   (@nvr_id, 'Post Anestesia 25', '172.30.166.141', 21),
@@ -1076,7 +1081,8 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Post Anestesia 32', '172.30.166.133', 28),
   (@nvr_id, 'Post Anestesia 33', '172.30.166.134', 29),
   (@nvr_id, 'Post Anestesia 34', '172.30.166.132', 30),
-  (@nvr_id, 'Post Anestesia 35', '172.30.166.131', 31);
+  (@nvr_id, 'Post Anestesia 35', '172.30.166.131', 31),
+  (@nvr_id, 'CX 3 - Canal sin nombre', '172.30.165.98', 32);
 
 -- NVR CX 4 (16 cámaras)
 INSERT INTO nvrs (zona_id, nombre, ip, orden) VALUES (@zona_id, 'NVR CX 4', '172.30.166.253', 4);
@@ -1105,20 +1111,20 @@ SET @nvr_id = LAST_INSERT_ID();
 INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Vestier Mujeres', '172.30.166.35', 1),
   (@nvr_id, 'Sala CX - Piso 2', '172.30.164.62', 2),
-  (@nvr_id, 'Recuperacion 1', '172.30.164.58', 3),
+  (@nvr_id, 'recuperacion 1', '172.30.164.58', 3),
   (@nvr_id, 'Recuperacion Método Diagnóstico', '172.30.166.124', 4),
   (@nvr_id, 'Pasillo Sucio CX', '172.30.162.237', 5),
   (@nvr_id, 'Recuperacion Método Diagnóstico', '172.30.166.122', 6),
   (@nvr_id, 'Recuperacion Método Diagnóstico', '172.30.166.121', 7),
-  (@nvr_id, 'Vestiers hombres CX', '172.30.164.50', 8),
-  (@nvr_id, 'Vestiers mujeres CX', '172.30.164.57', 9),
-  (@nvr_id, 'Transfer CX', '172.30.164.55', 10),
-  (@nvr_id, 'Preanestesia ambulatorio', '172.30.164.45', 11),
+  (@nvr_id, 'vestiers hombres CX', '172.30.164.50', 8),
+  (@nvr_id, 'vestiers mujeres CX', '172.30.164.57', 9),
+  (@nvr_id, 'transfer CX', '172.30.164.55', 10),
+  (@nvr_id, 'preanestesia ambulatorio', '172.30.164.45', 11),
   (@nvr_id, 'Sala CX - Piso 2', '172.30.164.46', 12),
-  (@nvr_id, 'Cuarto de equipos', '172.30.164.56', 13),
-  (@nvr_id, 'Cuarto consignacion', '172.30.164.59', 14),
+  (@nvr_id, 'cuarto de equipos', '172.30.164.56', 13),
+  (@nvr_id, 'cuarto consignacion', '172.30.164.59', 14),
   (@nvr_id, 'Farmacia de CX', '172.30.164.66', 15),
-  (@nvr_id, 'Pasillo CX', '172.30.164.61', 16);
+  (@nvr_id, 'pasillo CX', '172.30.164.61', 16);
 
 -- ═══════════════ UCIS (5 NVRs) ═══════════════
 SET @zona_id = (SELECT id FROM zonas WHERE clave = 'ucis');
@@ -1158,8 +1164,7 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'CUB 338', '172.30.165.52', 11),
   (@nvr_id, 'CUB 339', '172.30.165.53', 12),
   (@nvr_id, 'CUB 340', '172.30.165.46', 13),
-  (@nvr_id, 'CUB 341', '172.30.165.54', 14),
-  (@nvr_id, '15', '172.30.164.102', 15);
+  (@nvr_id, 'CUB 341', '172.30.165.54', 14);
 
 -- UCI 4 (12 cámaras)
 INSERT INTO nvrs (zona_id, nombre, ip, orden) VALUES (@zona_id, 'UCI 4', '172.30.165.231', 3);
@@ -1211,42 +1216,19 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'UCI 327', '172.30.164.3', 27),
   (@nvr_id, 'CUB 328', '172.30.165.58', 28),
   (@nvr_id, 'CUB 329', '172.30.165.57', 29),
-  (@nvr_id, 'CUB 330', '172.30.165.56', 30),
-  (@nvr_id, '31', '172.30.165.45', 31),
-  (@nvr_id, '32', '172.30.165.55', 32);
+  (@nvr_id, 'CUB 330', '172.30.165.56', 30);
 
 -- UCI 3/4 (31 cámaras)
 INSERT INTO nvrs (zona_id, nombre, ip, orden) VALUES (@zona_id, 'UCI 3/4', '172.30.164.240', 5);
 SET @nvr_id = LAST_INSERT_ID();
 INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
-  (@nvr_id, '1', '172.30.165.49', 1),
-  (@nvr_id, '2', '172.30.165.50', 2),
-  (@nvr_id, '3', '172.30.165.48', 3),
-  (@nvr_id, '4', '172.30.165.51', 4),
-  (@nvr_id, '5', '172.30.165.47', 5),
-  (@nvr_id, '6', '172.30.165.52', 6),
-  (@nvr_id, '7', '172.30.165.53', 7),
-  (@nvr_id, '8', '172.30.165.46', 8),
-  (@nvr_id, '9', '172.30.165.54', 9),
-  (@nvr_id, '10', '172.30.164.36', 10),
-  (@nvr_id, '11', '172.30.164.35', 11),
-  (@nvr_id, '12', '172.30.164.41', 12),
-  (@nvr_id, '13', '172.30.164.30', 13),
-  (@nvr_id, '14', '172.30.164.33', 14),
-  (@nvr_id, '15', '172.30.164.32', 15),
-  (@nvr_id, '16', '172.30.164.37', 16),
-  (@nvr_id, '17', '172.30.164.34', 17),
-  (@nvr_id, '18', '172.30.164.42', 18),
-  (@nvr_id, '19', '172.30.164.31', 19),
-  (@nvr_id, '20', '172.30.164.38', 20),
-  (@nvr_id, '21', '172.30.164.39', 21),
-  (@nvr_id, 'UQ - CUB 11', '172.30.166.32', 22),
-  (@nvr_id, 'UQ - CUB 12', '172.30.165.96', 23),
-  (@nvr_id, 'Uq-cub 13', '172.30.165.90', 24),
-  (@nvr_id, 'UQ - CUB 14', '172.30.166.33', 25),
-  (@nvr_id, 'UQ - CUB 15', '172.30.166.50', 26),
-  (@nvr_id, 'UQ - CUB 16', '172.30.165.92', 27),
-  (@nvr_id, 'UQ - CUB 17', '172.30.166.49', 28),
-  (@nvr_id, 'UQ - CUB 18', '172.30.165.94', 29),
-  (@nvr_id, 'UQ - CUB 19', '172.30.165.89', 30),
-  (@nvr_id, 'UQ - CUB 20', '172.30.165.88', 31);
+  (@nvr_id, 'UQ - CUB 11', '172.30.166.32', 1),
+  (@nvr_id, 'UQ - CUB 12', '172.30.165.96', 2),
+  (@nvr_id, 'UQ-CUB 13', '172.30.165.90', 3),
+  (@nvr_id, 'UQ - CUB 14', '172.30.166.33', 4),
+  (@nvr_id, 'UQ - CUB 15', '172.30.166.50', 5),
+  (@nvr_id, 'UQ - CUB 16', '172.30.165.92', 6),
+  (@nvr_id, 'UQ - CUB 17', '172.30.166.49', 7),
+  (@nvr_id, 'UQ - CUB 18', '172.30.165.94', 8),
+  (@nvr_id, 'UQ - CUB 19', '172.30.165.89', 9),
+  (@nvr_id, 'UQ - CUB 20', '172.30.165.88', 10);
