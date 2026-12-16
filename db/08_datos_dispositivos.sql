@@ -610,8 +610,7 @@ INSERT INTO camaras (nvr_id, nombre, ip, orden) VALUES
   (@nvr_id, 'Reanimacion 1', '172.30.166.172', 22),
   (@nvr_id, 'Reanimacion 2', '172.30.165.21', 23),
   (@nvr_id, 'Reanimacion 3', '172.30.166.9', 24),
-  (@nvr_id, 'Reanimacion 4', '172.30.166.179', 25),
-  (@nvr_id, 'Front Enfermeria VIP', '172.30.166.93', 26);
+  (@nvr_id, 'Reanimacion 4', '172.30.166.179', 25);
 
 -- MOE Piso 6 (32 cámaras)
 INSERT INTO nvrs (zona_id, nombre, ip, orden) VALUES (@zona_id, 'MOE Piso 6', '172.30.165.233', 5);
