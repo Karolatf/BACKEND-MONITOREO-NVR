@@ -77,7 +77,7 @@ Después, corre los archivos de la carpeta `db/` **en este orden** (copiar el co
 | 5 | `05_schema_eventos.sql` | **app_user** | Crea `eventos` |
 | 6 | `06_schema_configuracion.sql` | **app_user** | Crea `configuracion` |
 | 7 | `07_datos_iniciales.sql` | **app_user** | Carga las 4 zonas y los valores de configuración |
-| 8 | `08_datos_dispositivos.sql` | **app_user** | Carga los 40 NVRs y 1048 cámaras actuales |
+| 8 | `08_datos_dispositivos.sql` | **app_user** | Carga los 40 NVRs y 1011 cámaras actuales |
 | 9 | `09_schema_preferencias.sql` | **app_user** | Crea `preferencias_usuario` (tema, idioma y notificaciones de cada usuario) |
 | 10 | `10_schema_equipos_red.sql` | **app_user** | Agrega a `access_points` el tipo de equipo (Access Point o Equipo de red) y el proveedor, y el tipo `equipo_red` al historial (ver doc 16) |
 
@@ -97,7 +97,7 @@ Si un archivo de datos (`07` u `08`) responde **"Duplicate entry"**, es la prote
 SELECT
   (SELECT COUNT(*) FROM zonas)         AS zonas,          -- 4
   (SELECT COUNT(*) FROM nvrs)          AS nvrs,           -- 40
-  (SELECT COUNT(*) FROM camaras)       AS camaras,        -- 1048
+  (SELECT COUNT(*) FROM camaras)       AS camaras,        -- 1011
   (SELECT COUNT(*) FROM configuracion) AS configuracion;  -- 8 (6 si tu base es anterior a los ajustes de Telegram: es normal)
 ```
 

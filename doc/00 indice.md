@@ -2,6 +2,8 @@
 
 Esta carpeta explica cómo funciona el servidor y cómo hacerle mantenimiento sin necesidad de saber programar a fondo.
 
+> **¿Es la primera vez que instalas el proyecto en un equipo nuevo?** Empieza por el documento 17, que te lleva de cero a tenerlo funcionando.
+
 ## Índice
 
 1. [Qué es este proyecto](01-que-es-este-proyecto.md)
@@ -20,5 +22,8 @@ Esta carpeta explica cómo funciona el servidor y cómo hacerle mantenimiento si
 14. [Búsqueda global](14-busqueda-global.md)
 15. [Ambientes: producción y desarrollo](15-ambientes-produccion-y-desarrollo.md)
 16. [Access Points y Equipos de red](16-access-points-y-equipos-de-red.md)
+17. [Instalar y poner en marcha el proyecto desde cero](17-instalacion-desde-cero.md)
+18. [Qué falta por implementar (y por qué no se pudo)](18-pendientes-y-checklist.md)
 
-**Si solo vas a hacer una cosa:** lo más común será agregar un NVR o cámara nueva → ve directo al documento 3.
+**Si vas a instalar el proyecto desde cero:** ve al documento 17.
+**Si solo vas a hacer una cosa de mantenimiento:** lo más común será agregar un NVR o cámara nueva → ve directo al documento 3.
