@@ -19,6 +19,22 @@ Este documento es la **lista viva** de los equipos que están en **pausa (modo m
 | 172.30.163.196 | Pasillo Interno TMO Nuevo P9 | Cámara | Física 12 | Caídas sostenidas repetidas | 17/12/2026 |
 | 172.30.163.254 | NVR Física 11 (todo el NVR) | NVR | — | NVR caído de forma crónica. Al pausar el NVR se pausan también sus 15 cámaras | 17/12/2026 |
 
+## Access Points en pausa (ping restringido)
+
+Los **55 Access Points** (Pisos 4, 5, 7, 8 y 9, proveedor Avaya) están **en pausa en el PC de producción** desde el **17/12/2026**. Acá no están dañados: el **ping a la red `172.30.160.x` está restringido**, así que el servidor todavía no los puede chequear. El Ing. Gerson va a solicitar que habiliten el ping cuando el proyecto pase a producción.
+
+- Se dejaron en pausa para que **no generen ~55 alertas falsas** de caída en Telegram mientras no responden.
+- En la **Mac** (desarrollo) están activos, solo para visualizarlos (Telegram está apagado ahí).
+- El equipo de red **TDT** (`172.30.9.21`) **sí** responde al ping, por eso queda **activo**.
+
+**Cuándo reanudarlos:** apenas sistemas habilite el ping. Se reactivan todos de una con:
+
+```sql
+UPDATE access_points SET activo = 1 WHERE categoria = 'access_point' AND ip LIKE '172.30.160.%';
+```
+
+o uno por uno con el botón **▶** en Gestionar Dispositivos.
+
 ---
 
 ## Por qué se pausaron
