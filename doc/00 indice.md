@@ -24,6 +24,7 @@ Esta carpeta explica cómo funciona el servidor y cómo hacerle mantenimiento si
 16. [Access Points y Equipos de red](16-access-points-y-equipos-de-red.md)
 17. [Instalar y poner en marcha el proyecto desde cero](17-instalacion-desde-cero.md)
 18. [Qué falta por implementar (y por qué no se pudo)](18-pendientes-y-checklist.md)
+19. [Equipos en pausa (y por qué)](19-equipos-en-pausa.md)
 
 **Si vas a instalar el proyecto desde cero:** ve al documento 17.
 **Si solo vas a hacer una cosa de mantenimiento:** lo más común será agregar un NVR o cámara nueva → ve directo al documento 3.
