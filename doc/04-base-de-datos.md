@@ -80,6 +80,7 @@ Después, corre los archivos de la carpeta `db/` **en este orden** (copiar el co
 | 8 | `08_datos_dispositivos.sql` | **app_user** | Carga los 40 NVRs y 1011 cámaras actuales |
 | 9 | `09_schema_preferencias.sql` | **app_user** | Crea `preferencias_usuario` (tema, idioma y notificaciones de cada usuario) |
 | 10 | `10_schema_equipos_red.sql` | **app_user** | Agrega a `access_points` el tipo de equipo (Access Point o Equipo de red) y el proveedor, y el tipo `equipo_red` al historial (ver doc 16) |
+| 11 | `11_datos_access_points.sql` | **app_user** | Carga los pisos, los 55 Access Points (Avaya, en pausa) y el equipo de red TDT (ver doc 16 y doc 19) |
 
 Por último, crear el primer administrador (ver doc 5):
 
@@ -87,7 +88,7 @@ Por último, crear el primer administrador (ver doc 5):
 npm run crear-admin
 ```
 
-El orden importa: `04`, `05` y `06` usan la tabla `usuarios` del paso 2, y `08` necesita las zonas del paso 7.
+El orden importa: `04`, `05` y `06` usan la tabla `usuarios` del paso 2, `08` necesita las zonas del paso 7, y `11` necesita la columna `categoria` que agrega el paso 10.
 
 Si un archivo de datos (`07` u `08`) responde **"Duplicate entry"**, es la protección contra cargarlo dos veces: esos datos ya están. Si cualquier otro paso falla a la mitad, lo más limpio es repetir el `DROP DATABASE` y empezar de nuevo.
 

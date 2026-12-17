@@ -1,9 +1,5 @@
--- [Paso 8 de 8] Ejecutar como app_user (conexion nvr_monitor en Workbench)
--- Carga los 40 NVRs y sus camaras con NOMBRES REALES, ya consolidado:
---   * sin camaras duplicadas ni fantasmas (incorpora migraciones 11 y 12)
---   * con las camaras que faltaban por registrar (incorpora migracion 13)
---   * nombres refrescados desde el inventario fisico de los NVR
--- Total: 40 NVRs, 1012 camaras. Este archivo es para INSTALAR DESDE CERO.
+-- [Paso 8] Ejecutar como app_user (conexion nvr_monitor en Workbench).
+-- Carga los 40 NVRs y sus 1011 camaras, cada una con su nombre real.
 -- Si se corre dos veces, MySQL responde "Duplicate entry": es la proteccion normal.
 
 USE nvr_monitor;

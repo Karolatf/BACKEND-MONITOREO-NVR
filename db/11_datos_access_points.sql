@@ -1,12 +1,11 @@
 USE nvr_monitor;
 SET NAMES utf8mb4;
--- [Paso 11] Access Points y Equipos de red (lo que se alcanzo a montar en desarrollo).
--- Carga: los pisos, 55 Access Points (proveedor Avaya) y el equipo de red TDT.
--- Los Access Points quedan EN PAUSA (activo=0) porque el ping a 172.30.160.x estaba
--- restringido (lo habilita sistemas en produccion); asi no inundan Telegram. El TDT
--- si responde al ping, por eso queda activo.
--- Sirve para instalacion desde cero (correr despues del 10) y para bases con datos
--- (es idempotente: no duplica). Respaldo recomendado antes.
+-- [Paso 11] Access Points y Equipos de red del hospital.
+-- Carga los pisos, 55 Access Points (proveedor Avaya) y el equipo de red TDT.
+-- Los Access Points quedan EN PAUSA (activo=0): se activan cuando el servidor pueda
+-- hacerles ping (usar el UPDATE del final). El TDT queda activo.
+-- Correr despues del 10. Idempotente: si se corre dos veces, no duplica.
+-- Respaldo recomendado antes.
 
 -- 1) Pisos
 INSERT INTO pisos (nombre, orden) SELECT 'Piso 9', 1 WHERE NOT EXISTS (SELECT 1 FROM pisos WHERE nombre='Piso 9');
@@ -200,5 +199,3 @@ WHERE NOT EXISTS (SELECT 1 FROM access_points WHERE ip='172.30.160.147');
 -- 4) Verificacion
 SELECT categoria, COUNT(*) AS cantidad, SUM(activo) AS activos FROM access_points GROUP BY categoria;
 
--- 5) Cuando sistemas habilite el ping, activar los AP:
--- UPDATE access_points SET activo=1 WHERE categoria='access_point' AND ip LIKE '172.30.160.%';

@@ -1,6 +1,6 @@
 # 17. Instalar y poner en marcha el proyecto desde cero
 
-Este documento es para **alguien que llega nuevo** (otro desarrollador, un técnico de sistemas, nuevo practicante) y quiere dejar el sistema funcionando desde cero. Está escrito paso a paso y sin dar por sentado que la persona sabe programar. Si algo necesita más detalle, lo remito a los otros documentos de esta carpeta.
+Este documento es para **alguien que llega nuevo** (otro desarrollador, un técnico de sistemas, o yo mismo en un equipo limpio) y quiere dejar el sistema funcionando desde cero. Está escrito paso a paso y sin dar por sentado que la persona sabe programar. Si algo necesita más detalle, lo remito a los otros documentos de esta carpeta.
 
 > **Antes de empezar, entiende una cosa:** este sistema **tiene que correr dentro de la red del hospital**. Le hace ping a IPs privadas (`172.30.x.x`) que solo existen ahí. No sirve montarlo en la nube ni en una red de la casa (ver doc 1). Para programar y probar sí se puede desde fuera, apagando el monitoreo (ver doc 15).
 
@@ -61,9 +61,9 @@ El detalle completo está en el **doc 4**. En resumen: se abre MySQL Workbench y
 | Orden | Archivo | Conexión |
 |---|---|---|
 | 1 | `01_root.sql` | **root** (crea la base y el usuario `app_user`) |
-| 2 → 10 | `02_...` hasta `10_...` | **app_user** |
+| 2 → 11 | `02_...` hasta `11_...` | **app_user** |
 
-El `08_datos_dispositivos.sql` es el que carga los **40 NVRs y las 1011 cámaras** con sus nombres reales, ya sin duplicados. Para comprobar que quedó bien:
+El `08_datos_dispositivos.sql` carga los **40 NVRs y las 1011 cámaras** con sus nombres reales. El `11_datos_access_points.sql` carga los pisos, los **Access Points y el equipo de red TDT** (los AP quedan en pausa hasta que el servidor pueda hacerles ping; ver doc 16 y doc 19). Para comprobar que quedó bien:
 
 ```sql
 SELECT
@@ -72,7 +72,7 @@ SELECT
   (SELECT COUNT(*) FROM camaras) AS camaras;   -- 1011
 ```
 
-> **Importante:** la carpeta `db/` es **solo para instalar desde cero**: se corre `01` → `10` y ya. No hay que correr nada más. Los archivos de "migración" (`11`, `12`, `13`, `14`) **no** van aquí: esos fueron parches de una sola vez para arreglar las bases que ya tenían datos, y su contenido ya está incluido en el `08`. Quien instala desde cero no los necesita (ver doc 4).
+> **Importante:** la carpeta `db/` es la secuencia de instalación completa: se corren los archivos **`01` → `11` en orden** y queda todo listo. No hay que correr nada más.
 
 ---
 
